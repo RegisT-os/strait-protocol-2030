@@ -20,6 +20,7 @@ import {
 import { orbitalBriefings, publicBroadcast } from "./game/orbital";
 import { WorldCampaigns } from "./game/WorldCampaigns";
 import { CampaignMap } from "./game/CampaignMap";
+import { ferryAgreement, ferryReviews, appointments } from "./game/civicCommitments";
 import { extendedAct } from "./game/longCampaign";
 import { localResponses } from "./game/lifeResponses";
 import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
@@ -765,6 +766,13 @@ function buildQ(fid, length = WAR_CAMPAIGN_DAYS) {
       }
       cards.splice(rnd(0, cards.length), 0, briefing);
     }
+    if (act <= 2) {
+      if (length === 120) {
+        const replace = cards.findIndex(card => card.review);
+        cards.splice(replace >= 0 ? replace : cards.findIndex(card => card !== briefing), 1);
+      }
+      cards.splice(1, 0, act === 1 ? ferryAgreement : { ...ferryReviews.deferred, ferryReview: true });
+    }
     q.push(...cards);
   }
   return q;
@@ -878,7 +886,7 @@ function buildLifeChoices(day, profile, crisis, stats, title, impact) {
   if ((stats.foodSupply || 0) < 28 || (stats.medicineAccess || 0) < 28 || (stats.morale || 0) < 25) add(actionByStrategy("community", 1));
   return Array.from(chosen.values()).slice(0, 8);
 }
-function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: AnyRecord, impact: StatMap = {}) {
+function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: AnyRecord, impact: StatMap = {}, appointmentKey?: string) {
   let deck: string[] = previous?.remainingEvents ?? [];
   if (!deck.length) {
     deck = sfl(LIFE_LOCAL_EVENTS.map(event => event.t));
@@ -913,7 +921,10 @@ function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: A
     morale: -Math.round((crisis.humanitarianDamage + crisis.escalationLevel) / 36),
   };
   const choices = buildLifeChoices(day, profile, crisis, currentStats, title, impact);
+  const appointment = appointments[appointmentKey];
+  if (appointment) choices.splice(2, 0, contextualizeLifeAction(appointment.action, profile, crisis, currentStats));
   return {
+    appointment: appointment?.note,
     local,
     impact,
     remainingEvents,
@@ -1637,6 +1648,7 @@ function LifeGameScreen({ map, profile, day, stats, markets, event, log, control
                 <div style={{ fontSize: "11px", color: "#185FA5", textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Local Crisis Event</div>
                 <div className="display-title" style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px" }}>{event.local.t}</div>
                 <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.7, marginBottom: "10px" }}>{event.local.d}</div>
+                {event.appointment && <p className="appointment"><b>Yesterday’s callback</b> · {event.appointment}</p>}
                 <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "8px" }}>
                   {Object.entries(event.crisis || {}).map(([k, v]) => <span key={k} style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "999px", background: riskBg(Number(v)), color: riskC(Number(v)), border: "0.5px solid currentColor" }}>{CRISIS_META[k]?.label || k} {v}</span>)}
                 </div>
@@ -2042,6 +2054,7 @@ export default function App() {
   }, [lifeOps, lifeDay, lifeProfile, lifeStats, lifeMarkets, lifeEvent]);
 
   const pickChoice = useCallback((c, sc) => {
+    if (c.pledge) setQueue(cards => cards.map(card => card.ferryReview ? ferryReviews[c.pledge] : card));
     const crisisDelta = mergeEffects(crisisImpact(c), c.crisis || {});
     let nextCrisis = applyCrisis(crisis, crisisDelta);
     const pressureDelta = factionPressureImpact(fid, c, nextCrisis);
@@ -2184,7 +2197,7 @@ export default function App() {
       setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps, impact: resolved.impact })); setScreen("lifeEnding"); return;
     }
     const nd = lifeDay + 1;
-    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact), previousStats: lifeStats, fromDay: lifeDay };
+    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact, choice.appointmentKey), previousStats: lifeStats, fromDay: lifeDay };
     setLifeStats(nextStats); setLifeMarkets(nextMarkets); setLifeLog(nextLog);
     setLifeDay(nd); setLifeEvent(nextEvent); setLifeOps(lifeOpsContext(tickedOps, { day: nd, profile: lifeProfile, stats: nextStats, markets: nextMarkets, event: nextEvent }));
   }, [lifeProfile, lifeEvent, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps]);

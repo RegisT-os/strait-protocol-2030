@@ -95,3 +95,40 @@ export const worldCampaigns: Record<string, Theater> = {
     ],
   },
 };
+
+// Each pair revisits the opening allocation. The last hearing closes the extended run.
+export const recoveryHearings: Record<string, [Brief, Brief, Brief]> = {
+  ukraine: [
+    brief("The district boiler warranty", "The heating crews retained in the first week have kept their maintenance logs. A contractor disputes who should pay for a failed pump.",
+      option("Fund the replacement and pursue the warranty", "Heat returns before the hearing; the board carries the cost until the claim is settled.", { services: 9, reserves: -7 }),
+      option("Ask neighboring towns for a loaned pump", "Two councils pool their spare parts and agree to rotate the reserve pump.", { trust: 7, services: 4, reserves: -2 })),
+    brief("Two addresses, one rent grant", "A review of your original tenant grants finds families paying rent in one town while repairing homes in another.",
+      option("Extend the overlap allowance", "Families can keep their rooms until repairs pass inspection.", { trust: 10, reserves: -7 }),
+      option("Transfer each grant on handover", "Housing offices share the handover date and fewer payments lapse.", { services: 7, reserves: 3 })),
+    brief("The first elected tenants’ board", "Residents of the repaired blocks have elected delegates. They ask for control of the maintenance budget before the international grant closes.",
+      option("Delegate the budget with quarterly accounts", "Residents approve repairs at their first open meeting.", { trust: 10, reserves: -3 }),
+      option("Guarantee a service contract for another year", "Heating and lift inspections stay on a published schedule.", { services: 11, reserves: -6 })),
+  ],
+  gaza: [
+    brief("The evening ward rota", "The clinic you kept open now handles referrals from three neighborhoods. The evening nurses ask whether childcare counts as a service cost.",
+      option("Fund childcare alongside the evening rota", "Staff retain their shifts and the evening ward stays open.", { services: 10, reserves: -7 }),
+      option("Offer shorter shifts chosen by staff", "Nurses design a roster together; some evening appointments move to mornings.", { trust: 9, services: -2, reserves: 3 })),
+    brief("The missing referral slips", "Outreach workers from the original program find patients who never received their clinic referrals after moving.",
+      option("Give each family a portable referral copy", "Patients can book at a second clinic without repeating intake.", { services: 9, trust: 3, reserves: -5 }),
+      option("Keep the outreach teams on follow-up duty", "Families get a familiar contact even when their address changes.", { trust: 10, reserves: -6 })),
+    brief("The morning the water budget expires", "A repaired pumping station has one payroll left. Residents and the utility must agree who certifies that water actually reaches the end of the line.",
+      option("Pay against resident-verified delivery", "Block representatives countersign the monthly service record.", { trust: 10, reserves: 2 }),
+      option("Underwrite the next payroll now", "Operators keep the pumps running while the review proceeds.", { services: 12, reserves: -8 })),
+  ],
+  sudan: [
+    brief("A ward ready for discharge", "The ward you staffed can now discharge more children. Families ask how to collect follow-up nutrition supplies outside the district centre.",
+      option("Pay village clinics to handle follow-ups", "More families complete their visits close to home.", { services: 10, reserves: -6 }),
+      option("Offer travel support to caregivers", "Caregivers keep appointments with staff they know.", { trust: 9, reserves: -4 })),
+    brief("The referral fund’s last receipts", "Families who used your travel fund bring receipts from journeys that crossed district lines. Two councils disagree about reimbursement.",
+      option("Honor the receipts across district lines", "Families recover their expenses while the councils settle accounts.", { trust: 12, reserves: -7 }),
+      option("Negotiate a shared referral budget", "Clinics receive a standing allowance for future cross-district journeys.", { services: 6, reserves: 4 })),
+    brief("A school with two catchment areas", "Host families and returning households share a rebuilt school. The next operating grant depends on the enrollment rule they adopt.",
+      option("Count children where they attend", "Funding follows actual class rolls, including families still deciding where to live.", { services: 7, trust: 6, reserves: -4 }),
+      option("Guarantee a minimum grant to both districts", "Both councils keep teachers on payroll while households resettle.", { reserves: -6, services: 11 })),
+  ],
+};

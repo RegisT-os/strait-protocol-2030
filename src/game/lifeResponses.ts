@@ -96,13 +96,15 @@ const situations: Record<string, Situation> = {
   },
 };
 
+const householdCallbacks = { humanitarianDamage: "familyCare", financialContagion: "familyBudget", oilShock: "familyTravel", refugeePressure: "familyHousing" };
+
 export function localResponses(title: string, impact: StatMap): AnyRecord[] {
   const situation = situations[title];
   if (!situation) return [];
   const { shared, household, pressure } = situation;
   const relief = Math.min(3, 15 + (impact[pressure] || 0));
   return [
-    { l: shared[0], o: shared[1], e: shared[2], tag: "CARE", strategy: "community", impact: relief ? { [pressure]: -relief } : {} },
-    { l: household[0], o: household[1], e: household[2], tag: "HOME", strategy: "family" },
+    { l: shared[0], appointmentKey: pressure, o: shared[1], e: shared[2], tag: "CARE", strategy: "community", impact: relief ? { [pressure]: -relief } : {} },
+    { l: household[0], appointmentKey: householdCallbacks[pressure], o: household[1], e: household[2], tag: "HOME", strategy: "family" },
   ];
 }
