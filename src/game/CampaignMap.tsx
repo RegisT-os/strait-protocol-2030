@@ -9,6 +9,7 @@ const centers: Record<string, [number, number]> = {
   dubai: [55.27, 25.20], london: [-0.13, 51.51], new_york: [-74.01, 40.71],
 };
 const layers = {
+  world: [["services", "Public services"], ["trust", "Public trust"], ["reserves", "Recovery funds"]],
   life: [
     ["foodSupply", "Food supply"], ["health", "Health"], ["stress", "Stress"],
     ["housingSecurity", "Housing security"], ["medicineAccess", "Medicine access"],
@@ -29,19 +30,19 @@ const landmarks: [string, number, number][] = [
   ["North America", -102, 47], ["South America", -61, -14],
 ];
 type Props = {
-  mode: "war" | "life"; values: StatMap; previous?: StatMap; fromDay?: number;
+  mode: "war" | "life" | "world"; center?: [number, number]; values: StatMap; previous?: StatMap; fromDay?: number;
   cityId?: string; cityName?: string; day: number;
 };
 
-export function CampaignMap({ mode, values, previous, fromDay, cityId, cityName, day }: Props) {
+export function CampaignMap({ mode, center, values, previous, fromDay, cityId, cityName, day }: Props) {
   const [world, setWorld] = useState(false);
   const [before, setBefore] = useState(false);
   const [index, setIndex] = useState(0);
   const options = layers[mode];
   const [metric, label] = options[index];
   const isLife = mode === "life";
-  const [lon, lat] = centers[cityId] || [120.6, 24];
-  const place = isLife ? (cityId === "shanghai" ? "Shanghai" : cityName) : metric === "taiwanFuel" ? "Taiwan" : "Taiwan Strait";
+  const [lon, lat] = center || centers[cityId] || [120.6, 24];
+  const place = mode === "world" ? cityName : isLife ? (cityId === "shanghai" ? "Shanghai" : cityName) : metric === "taiwanFuel" ? "Taiwan" : "Taiwan Strait";
   const markerLon = !isLife && metric === "taiwanFuel" ? 121 : lon;
   const markerLat = !isLife && metric === "taiwanFuel" ? 23.7 : lat;
   const span = world ? 360 : 46;
@@ -57,8 +58,8 @@ export function CampaignMap({ mode, values, previous, fromDay, cityId, cityName,
   const highRisk = ["stress", "nuclearRisk", "humanitarianDamage"].includes(metric);
   const severity = highRisk ? reading : 100 - reading;
   const color = severity >= 65 ? "#ffac88" : severity >= 35 ? "#f4d08c" : "#90eadc";
-  return <section className="campaign-map" aria-label={isLife ? "Household map" : "Crisis map"}>
-    <header><h2>{isLife ? "Household map" : "Crisis map"}</h2>
+  return <section className="campaign-map" aria-label={isLife ? "Household map" : mode === "world" ? "Recovery map" : "Crisis map"}>
+    <header><h2>{isLife ? "Household map" : mode === "world" ? "Recovery map" : "Crisis map"}</h2>
       <div className="map-switch">{["Regional", "World"].map((name, i) =>
         <button key={name} aria-pressed={world === Boolean(i)} onClick={() => setWorld(Boolean(i))}>{name}</button>)}</div>
     </header>

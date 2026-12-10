@@ -18,6 +18,7 @@ import {
   vC,
 } from "./game/engine";
 import { orbitalBriefings, publicBroadcast } from "./game/orbital";
+import { WorldCampaigns } from "./game/WorldCampaigns";
 import { CampaignMap } from "./game/CampaignMap";
 import { extendedAct } from "./game/longCampaign";
 import { localResponses } from "./game/lifeResponses";
@@ -1516,19 +1517,20 @@ function FactionScreen({ onPick }: AnyRecord) {
   );
 }
 
-function MainMenu({ onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyRecord) {
+function MainMenu({ onWorld, onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyRecord) {
   return (
     <main className="lobby">
       <header className="cover">
         <div className="orbit-path" aria-hidden="true"><i /></div>
         <div className="cover-copy">
-          <p className="kicker">Taiwan Strait · 2030</p>
+          <p className="kicker">Global crisis simulation</p>
           <h1>Strait<br /><em>Protocol</em></h1>
-          <p className="intro">Direct a government through the crisis, or live through it one household decision at a time.</p>
+          <p className="intro">Navigate the Taiwan Strait crisis, live through it as a civilian, or guide a region from emergency relief into reconstruction.</p>
         </div>
         <small className="credit">Taiwan Strait from orbit · NASA</small>
       </header>
       <div className="mode-grid">
+        <button className="mode-card world-entry" onClick={onWorld}><span className="kicker">Conflict & recovery</span><strong>World Campaigns</strong><span>Ukraine, Gaza and Sudan. Lead relief negotiations and decide how rebuilding begins.</span><i aria-hidden="true">↗</i></button>
         <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Manage civilian satellites, nuclear alerts and diplomacy across six acts.</span><i aria-hidden="true">↗</i></button>
         <button className="mode-card life" onClick={onLife}><span className="kicker">Civilian campaign</span><strong>Life During Chaos Mode</strong><span>Build a life in the city. What you organize on your block can change the wider crisis.</span><i aria-hidden="true">↗</i></button>
       </div>
@@ -2191,7 +2193,8 @@ export default function App() {
 
   const lifeMap = lifeProfile && <CampaignMap mode="life" day={lifeDay} cityId={lifeProfile.spawn.id} cityName={lifeProfile.spawn.name} values={lifeStats} previous={lifeEvent?.previousStats} fromDay={lifeEvent?.fromDay} />;
   const warMap = <CampaignMap mode="war" day={day} values={{ ...crisis, taiwanFuel }} previous={chosen?.previousMap} fromDay={chosen?.fromDay} />;
-  if (screen === "menu") return <div style={S.root}><MainMenu onWar={() => setScreen("faction")} onLife={() => setScreen("lifeSetup")} canLoad={saveAvailable} saveMessage={saveMessage} onLoad={loadCampaign} onClear={clearSave} /></div>;
+  if (screen === "world") return <WorldCampaigns onBack={() => setScreen("menu")} />;
+  if (screen === "menu") return <div style={S.root}><MainMenu onWorld={() => setScreen("world")} onWar={() => setScreen("faction")} onLife={() => setScreen("lifeSetup")} canLoad={saveAvailable} saveMessage={saveMessage} onLoad={loadCampaign} onClear={clearSave} /></div>;
   if (screen === "lifeSetup") return <LifeSetupScreen draft={lifeDraft} setDraft={setLifeDraft} onStart={startLife} onBack={() => setScreen("menu")} />;
   if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen map={lifeMap} profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
   if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen map={lifeMap} ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onWar={() => setScreen("lifeFaction")} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
