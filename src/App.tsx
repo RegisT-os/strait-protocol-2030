@@ -17,6 +17,7 @@ import {
   vBg,
   vC,
 } from "./game/engine";
+import { orbitalBriefings, publicBroadcast } from "./game/orbital";
 import { extendedAct } from "./game/longCampaign";
 import { localResponses } from "./game/lifeResponses";
 import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
@@ -57,9 +58,10 @@ const CRISIS_META: AnyRecord = {
   publicTrust: { label: "Public Trust", goodHigh: true },
   warWeariness: { label: "War Weariness" },
   humanitarianDamage: { label: "Humanitarian Damage" },
+  orbitalService: { label: "Civilian satellite service", goodHigh: true },
   nuclearRisk: { label: "Nuclear Risk" },
 };
-const DEFAULT_CRISIS: StatMap = { globalStability: 62, escalationLevel: 22, financialContagion: 24, oilShock: 32, foodInflation: 28, semiconductorSupply: 72, shippingInsuranceCost: 34, cyberDisruption: 18, refugeePressure: 16, mediaPanic: 25, allianceCohesion: 58, publicTrust: 54, warWeariness: 12, humanitarianDamage: 14, nuclearRisk: 12 };
+const DEFAULT_CRISIS: StatMap = { orbitalService: 68, globalStability: 62, escalationLevel: 22, financialContagion: 24, oilShock: 32, foodInflation: 28, semiconductorSupply: 72, shippingInsuranceCost: 34, cyberDisruption: 18, refugeePressure: 16, mediaPanic: 25, allianceCohesion: 58, publicTrust: 54, warWeariness: 12, humanitarianDamage: 14, nuclearRisk: 12 };
 const WAR_CAMPAIGN_DAYS = 60;
 const crisisC = (k, v) => CRISIS_META[k]?.goodHigh ? vC(v) : riskC(v);
 const crisisBg = (k, v) => CRISIS_META[k]?.goodHigh ? vBg(v) : riskBg(v);
@@ -131,8 +133,10 @@ const EMERGENCY_LIQUIDITY_CHOICE: AnyRecord = {
 };
 const needsLiquidityRecovery = (stats: StatMap, crisis: StatMap) =>
   Number(stats.chest ?? 50) <= 5 || Number(stats.economy ?? 50) <= 35 || Number(crisis.financialContagion ?? 0) >= 60;
+const broadcastWindowOpen = (crisis: StatMap) => crisis.orbitalService >= 65 && crisis.nuclearRisk >= 35;
 const warChoicesFor = (sc: AnyRecord, stats: StatMap, crisis: StatMap) => {
   const choices = [...(sc.c || [])];
+  if (broadcastWindowOpen(crisis)) choices.push(publicBroadcast);
   if (needsLiquidityRecovery(stats, crisis) && !choices.some(c => c.id === EMERGENCY_LIQUIDITY_CHOICE.id)) {
     choices.push(EMERGENCY_LIQUIDITY_CHOICE);
   }
@@ -749,7 +753,18 @@ function buildQ(fid, length = WAR_CAMPAIGN_DAYS) {
   const byA = {};
   pool.forEach(s => { if (!byA[s.a]) byA[s.a] = []; byA[s.a].push(s); });
   const q = [];
-  [1, 2, 3, 4, 5, 6].forEach(a => q.push(...(length === 120 ? extendedAct(byA[a] || [], a) : sfl(byA[a] || []))));
+  for (const act of [1, 2, 3, 4, 5, 6]) {
+    const cards = length === 120 ? extendedAct(byA[act] || [], act) : sfl(byA[act] || []);
+    const briefing = sfl(orbitalBriefings.filter(card => card.a === act))[0];
+    if (briefing) {
+      if (length === 120) {
+        const review = cards.findIndex(card => card.review);
+        cards.splice(review >= 0 ? review : cards.length - 1, 1);
+      }
+      cards.splice(rnd(0, cards.length), 0, briefing);
+    }
+    q.push(...cards);
+  }
   return q;
 }
 
@@ -1504,6 +1519,7 @@ function MainMenu({ onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyR
   return (
     <main className="lobby">
       <header className="cover">
+        <div className="orbit-path" aria-hidden="true"><i /></div>
         <div className="cover-copy">
           <p className="kicker">Taiwan Strait · 2030</p>
           <h1>Strait<br /><em>Protocol</em></h1>
@@ -1512,7 +1528,7 @@ function MainMenu({ onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyR
         <small className="credit">Taiwan Strait from orbit · NASA</small>
       </header>
       <div className="mode-grid">
-        <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Choose a faction and steer six acts of diplomacy, scarcity and public pressure.</span><i aria-hidden="true">↗</i></button>
+        <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Manage civilian satellites, nuclear alerts and diplomacy across six acts.</span><i aria-hidden="true">↗</i></button>
         <button className="mode-card life" onClick={onLife}><span className="kicker">Civilian campaign</span><strong>Life During Chaos Mode</strong><span>Build a life in the city. What you organize on your block can change the wider crisis.</span><i aria-hidden="true">↗</i></button>
       </div>
       <div style={{ ...S.panel, padding: "10px", marginTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -1715,6 +1731,7 @@ function ManualOverlay({ onClose }: AnyRecord) {
           <p style={{ margin: "0 0 8px" }}><b>War Room:</b> choose a 60-day campaign or a 120-day campaign with five decisions per act. Choose a faction, read the crisis card, and pick one response. Decisions move public stats, global crisis stats, faction pressure stats, the timeline, and the ending.</p>
           <p style={{ margin: "0 0 8px" }}><b>Global crisis stats:</b> stability, escalation, finance, oil, food, semiconductors, cyber, refugees, media panic, alliances, trust, weariness, humanitarian damage, and nuclear risk shape follow-up events.</p>
           <p style={{ margin: "0 0 8px" }}><b>Faction pressure stats:</b> each faction has its own internal stress model: caucuses, allies, Politburo, PLA, EU council unity, P5 consensus, oligarchs, coup risk, Malacca control, and more.</p>
+          <p><b>Orbital watch</b> tracks civilian satellite service and nuclear risk. With service at 65 or higher and risk at 35 or higher, a joint bulletin becomes available as a crisis response. Broadcasting uses airtime and lowers nuclear risk.</p>
           <p style={{ margin: "0 0 8px" }}><b>Fleet command points:</b> fleets can receive limited orders per day. Each fleet can only be ordered once per day, and command points reset after advancing the turn.</p>
           <p style={{ margin: "0 0 8px" }}><b>Crisis chains:</b> bad stats, prior choices, fleet posture, and timing can trigger follow-up shocks such as banking cyberattacks, tanker insurance spikes, refugee surges, and ceasefire offers.</p>
           <p style={{ margin: "0 0 8px" }}><b>Life During Chaos:</b> Each day brings a local decision. You can look after your household, take a shift at work, or help a local group. Collective responses ease the regional pressure shown on the choice. At the end of the run, you can choose a faction and start War Room with those reductions.</p>
@@ -1905,11 +1922,11 @@ export default function App() {
       if (Number.isFinite(Number(p.opsRngState))) setRngState(Number(p.opsRngState));
       setFid(p.fid || null); setStats(p.stats || {}); setQueue(p.queue || []); setQi(p.qi || 0); setDay(p.day || 1); setAct(p.act || 1); setTurn(p.turn || 0); setPhase(p.phase || "choose"); setChosen(p.chosen || null); setSudden(p.sudden || null);
       setUsedSudden(restoreSet(p.usedSudden)); setStrikes(p.strikes || 0); setEnding(p.ending || null);
-      setOil(p.oil || 145); setRecession(p.recession || 22); setNukeAlert(p.nukeAlert || 1); setTaiwanFuel(p.taiwanFuel || 61); setCrisis(p.crisis || { ...DEFAULT_CRISIS });
+      setOil(p.oil || 145); setRecession(p.recession || 22); setNukeAlert(p.nukeAlert || 1); setTaiwanFuel(p.taiwanFuel || 61); setCrisis({ ...DEFAULT_CRISIS, ...p.crisis });
       setWarLog(p.warLog || []); setTimeline(p.timeline || []); setDecisionCounts(p.decisionCounts || emptyDecisionCounts()); setUsedFactionEvents(restoreSet(p.usedFactionEvents));
       setFleetAssets(p.fleetAssets || []); setUsedFleetEvents(restoreSet(p.usedFleetEvents)); setFleetCommandPoints(p.fleetCommandPoints ?? FLEET_COMMAND_POINTS_PER_DAY); setFleetOrdersToday(p.fleetOrdersToday || {});
       setUsedChainEvents(restoreSet(p.usedChainEvents)); setChainHistory(p.chainHistory || []);
-      setWarOps(restoreOpsStateFromSave({ ...(p.warOps || {}), campaignLength: p.warLength === 120 ? 120 : WAR_CAMPAIGN_DAYS, day: p.day || 1, act: p.act || 1, factionId: p.fid || null, stats: p.stats || {}, crisis: p.crisis || { ...DEFAULT_CRISIS }, fleets: p.fleetAssets || [], chainHistory: p.chainHistory || [] }, "war"));
+      setWarOps(restoreOpsStateFromSave({ ...(p.warOps || {}), campaignLength: p.warLength === 120 ? 120 : WAR_CAMPAIGN_DAYS, day: p.day || 1, act: p.act || 1, factionId: p.fid || null, stats: p.stats || {}, crisis: { ...DEFAULT_CRISIS, ...p.crisis }, fleets: p.fleetAssets || [], chainHistory: p.chainHistory || [] }, "war"));
       setLifeDraft(p.lifeDraft || lifeDraft); setLifeProfile(p.lifeProfile || null); setLifeStats(p.lifeStats || {}); setLifeMarkets(p.lifeMarkets || {}); setLifeDay(p.lifeDay || 1); setLifeEvent(p.lifeEvent || null); setLifeLog(p.lifeLog || []); setLifeStrategyCounts(p.lifeStrategyCounts || {}); setLifeEnding(p.lifeEnding || null);
       setLifeOps(restoreOpsStateFromSave({ ...(p.lifeOps || {}), day: p.lifeDay || 1, campaignLength: p.lifeProfile?.length || p.lifeDraft?.length || 30, roleId: p.lifeProfile?.role?.id || null, cityId: p.lifeProfile?.spawn?.id || null, philosophyId: p.lifeProfile?.philosophy?.id || null, stats: p.lifeStats || {}, markets: p.lifeMarkets || {}, lifeEventTags: lifeEventTags(p.lifeEvent), cityEventTags: cityEventTags(p.lifeEvent) }, "life"));
       setScreen(p.screen === "lifeSetup" ? "lifeSetup" : p.mode === "life" ? (p.screen === "lifeEnding" ? "lifeEnding" : "lifeGame") : p.screen === "ending" ? "ending" : "game");
@@ -2178,7 +2195,7 @@ export default function App() {
   const sc = queue[qi];
   if (!sc) return null;
 
-  const nukeColors = ["#1D9E75", "#BA7517", "#BA7517", "#E24B4A", "#A32D2D"];
+  const canBroadcast = broadcastWindowOpen(crisis);
   const fleetOps = fleetSummary(fleetAssets);
   const displayWarOps = warOpsContext(warOps, { day, act, fid, stats, crisis, fleets: fleetAssets, chainHistory });
   const resolvingOp = readyOps(displayWarOps)[0];
@@ -2197,8 +2214,8 @@ export default function App() {
             <h1>{F.name}</h1><p>{F.sub} · {ACTS[act]}</p>
           </div>
           <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <span className="alert-peak">Peak nuclear alert {nukeAlert}/5</span>
             {strikes > 0 && <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FCEBEB", color: "#A32D2D", border: "0.5px solid #F09595", fontWeight: 500 }}>⚡{strikes} strike{strikes !== 1 ? "s" : ""}</span>}
-            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#EEEDFE", color: nukeColors[nukeAlert - 1], border: "0.5px solid #AFA9EC", fontWeight: 500 }}>☢️ {nukeAlert}/5</span>
             <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: vBg(taiwanFuel), color: vC(taiwanFuel), border: "0.5px solid currentColor", fontWeight: 500 }}>🇹🇼 {taiwanFuel}%</span>
             <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: recession > 50 ? "#FCEBEB" : recession > 30 ? "#FAEEDA" : "#EAF3DE", color: recession > 50 ? "#A32D2D" : recession > 30 ? "#854F0B" : "#3B6D11", border: "0.5px solid currentColor", fontWeight: 500 }}>📉 {recession}%</span>
             <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27", fontWeight: 500 }}>🛢️ ${oil}</span>
@@ -2211,6 +2228,17 @@ export default function App() {
         </div>
       </header>
 
+      <section className="orbital-watch" aria-label="Orbital watch">
+        <div><p className="kicker">Orbital watch</p>
+          <h2>{canBroadcast ? "Joint broadcast window open" : crisis.orbitalService < 65 ? "Relay capacity limited" : "Civilian relay online"}</h2>
+          <p>{canBroadcast ? "A joint bulletin is available in your crisis choices." : "A joint bulletin needs 65 satellite service and 35 nuclear risk."}</p>
+        </div>
+        <div className="orbit-readings">
+          {[["Satellite service", crisis.orbitalService], ["Nuclear risk", crisis.nuclearRisk]].map(([label, value]) =>
+            <label key={label}><span>{label}</span><strong>{value}<small>/100</small></strong><meter min="0" max="100" value={value} /></label>
+          )}
+        </div>
+      </section>
       <ActProgress warLength={warLength} act={act} day={day} F={F} />
       {/* Act bar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 14px", background: "var(--color-background-secondary)", borderBottom: "0.5px solid var(--color-border-tertiary)", maxWidth: "1120px", margin: "0 auto" }}>

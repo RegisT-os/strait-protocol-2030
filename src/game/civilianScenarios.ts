@@ -58,6 +58,8 @@ export const civicBriefings: AnyRecord[] = [
 ];
 
 export const neighborhoodEvents = [
+  { t: "The Satellite Weather Gap", d: "A missing satellite pass leaves the ferry forecast blank. The harbor office posts a revised timetable on paper while families wait for news.", e: { fuelAccess: -3, stress: 2 }, m: { fuel: 2 } },
+  { t: "The Midnight Alert", d: "A clipped recording claims the nuclear alert has changed. The city has published a dated correction, but many people in your building have only heard the clip.", e: { morale: -3, stress: 3 }, m: {} },
   { t: "School Kitchen Opens", d: "Teachers turn the canteen into an evening meal service. Parents take turns carrying pots back to the flats.", e: { foodSupply: 5, familyStability: 2 }, m: { food: -2 } },
   { t: "The Last Bus Moves Up", d: "The last bus now leaves before the late shift ends. A shared taxi home would cost half an hour's wages.", e: { cash: -3, stress: 3 }, m: { fuel: 2 } },
   { t: "Repair Café Saturday", d: "A retired electrician sets up a folding table. By lunchtime half the street has brought a broken fan or kettle.", e: { emergencyPreparedness: 4, morale: 3 }, m: {} },

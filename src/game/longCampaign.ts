@@ -22,7 +22,7 @@ export function extendedAct(cards: AnyRecord[], act: number) {
   const [stage, issue] = reviews[act - 1];
   for (const [program, people, benefit, office] of sfl(programs).slice(0, 5 - queue.length)) {
     queue.push({
-      a: act, t: `${program} · ${stage}`,
+      a: act, review: true, t: `${program} · ${stage}`,
       b: `The ${program.toLowerCase()} committee ${issue}. Its register includes ${people}. Staff can issue ${benefit} to applicants or put the money directly into ${office}.`,
       c: [
         { l: `Release ${benefit}`, tag: "HUM", e: { chest: -4, domestic: 4 }, o: "The first payments reach people on the register this week.", type: "good" },

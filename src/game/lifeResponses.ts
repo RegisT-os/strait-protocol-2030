@@ -4,6 +4,16 @@ type Response = [label: string, outcome: string, effects: StatMap];
 type Situation = { pressure: string; shared: Response; household: Response };
 
 const situations: Record<string, Situation> = {
+  "The Satellite Weather Gap": {
+    pressure: "oilShock",
+    shared: ["Post the ferry updates at each bus stop", "Commuters share the new sailing times. The bus company cancels two empty shuttle runs.", { stress: 2, reputation: 4 }],
+    household: ["Rebook the family crossing", "The harbor clerk moves your tickets to a confirmed sailing.", { cash: -2, fuelAccess: 5 }],
+  },
+  "The Midnight Alert": {
+    pressure: "humanitarianDamage",
+    shared: ["Read the city correction on community radio", "Listeners call their neighbors with the dated bulletin. The clinic switchboard has room for patient calls again.", { stress: 2, reputation: 4 }],
+    household: ["Call home with the verified bulletin", "Your family hears the full announcement and agrees where to check for the next one.", { familyStability: 5, stress: -3 }],
+  },
   "School Kitchen Opens": {
     pressure: "humanitarianDamage",
     shared: ["Take the canteen delivery round", "The cooks add housebound residents to tomorrow’s list.", { stress: 2, reputation: 4 }],

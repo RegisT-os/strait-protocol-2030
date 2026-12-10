@@ -104,3 +104,32 @@ div[style*="height: 3px"], div[style*="height: 5px"] { transition: width .3s eas
 .metric-change { font: 600 10px var(--font-sans); color: var(--color-text-secondary); margin-right: 5px; }
 .manual-dialog { width: min(540px, calc(100% - 28px)); max-height: 85dvh; padding: 22px; border: 1px solid var(--gold); border-radius: 14px; color: var(--ink); background: var(--paper); box-shadow: 0 24px 80px #12231f44; }
 .manual-dialog::backdrop { background: #11262094; }
+
+/* Expedition 23 aurora photograph, NASA image ISS023-E-058455. */
+.orbital-watch {
+  width: min(calc(100% - 28px),1092px); margin: 12px auto; padding: clamp(18px,3vw,32px);
+  display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  color: #f3fcfa; border: 1px solid #526d78; border-radius: 14px;
+  background: linear-gradient(95deg,#061826ed,#0b2430a8 55%,#07141de8), url("./assets/aurora.webp") center 52% / cover;
+}
+.orbital-watch .kicker { color: #9ae4de; margin-bottom: 5px; }
+.orbital-watch h2 { font: 400 clamp(24px,3vw,38px)/1.1 var(--display); margin: 0; }
+.orbital-watch p:last-child { margin: 8px 0 0; font-size: 13px; }
+.orbit-readings { display: flex; gap: 12px; }
+.orbit-readings label { display: grid; gap: 4px; min-width: 104px; font-size: 12px; }
+.orbit-readings strong { font-size: 24px; }
+.orbit-readings small { font-size: 11px; font-weight: 400; }
+.orbit-readings meter { width: 100%; height: 9px; }
+.orbit-readings meter::-webkit-meter-optimum-value { background: #58bdb0; }
+.orbit-readings label:last-child meter::-webkit-meter-optimum-value { background: #dfa469; }
+.cover-copy, .credit { z-index: 1; }
+.cover-copy { position: relative; }
+.orbit-path {
+  position: absolute; pointer-events: none; left: 46%; top: 8%; width: 52%; height: 80%;
+  border: 1px solid #c3e3dd55; border-radius: 50%; transform: rotate(-26deg) scaleY(.55);
+}
+.orbit-path i { position: absolute; inset: 0; animation: orbital-pass 32s linear infinite; }
+.orbit-path i::after { content: ""; position: absolute; left: 50%; top: -4px; width: 7px; height: 7px; border-radius: 50%; background: #d5fff4; box-shadow: 0 0 12px #a3ffe7; }
+@keyframes orbital-pass { to { transform: rotate(360deg); } }
+.alert-peak { border-radius: 10px; background: #ede3fe; color: #493961; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .orbit-path i { animation: none !important; } }
