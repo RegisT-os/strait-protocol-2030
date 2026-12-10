@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   ACTS,
   AnyRecord,
@@ -17,6 +17,7 @@ import {
   vBg,
   vC,
 } from "./game/engine";
+import { extendedAct } from "./game/longCampaign";
 import { localResponses } from "./game/lifeResponses";
 import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
 import { LIFE_PROJECTS, WAR_OPERATIONS } from "./game/data";
@@ -644,7 +645,7 @@ const LIFE_ACTIONS: AnyRecord[] = [
   { l: "Take risky opportunity", tag: "DEAL", strategy: "grey", e: { cash: 14, careerCapital: 5, stress: 9, legalRisk: 9, reputation: -4 }, m: { usd: 3 }, o: "It pays because not everyone would touch it." },
 ];
 
-const LIFE_LENGTHS = [14, 30, 45, 60];
+const LIFE_LENGTHS = [14, 30, 45, 60, 90, 120];
 
 const ENDINGS = {
   us_dem: [
@@ -740,7 +741,7 @@ function getEnding(fid, st, context: AnyRecord = {}) {
   return { ...base, title: finalTitle, grade: finalGrade, body: notes ? `${base.body} ${notes}` : base.body, context };
 }
 
-function buildQ(fid) {
+function buildQ(fid, length = WAR_CAMPAIGN_DAYS) {
   const scenarioBase = SCENARIOS[fid] || (fid === "us_rep" ? SCENARIOS.us_dem : []);
   const expansionBase = FABLE_SCENARIO_EXPANSIONS[fid] || (fid === "us_rep" ? FABLE_SCENARIO_EXPANSIONS.us_dem : []);
   const civicDraw = [1, 3, 5].map(act => sfl(civicBriefings.filter(card => card.a === act))[0]);
@@ -748,7 +749,7 @@ function buildQ(fid) {
   const byA = {};
   pool.forEach(s => { if (!byA[s.a]) byA[s.a] = []; byA[s.a].push(s); });
   const q = [];
-  [1, 2, 3, 4, 5, 6].forEach(a => q.push(...sfl(byA[a] || [])));
+  [1, 2, 3, 4, 5, 6].forEach(a => q.push(...(length === 120 ? extendedAct(byA[a] || [], a) : sfl(byA[a] || []))));
   return q;
 }
 
@@ -1005,12 +1006,12 @@ function getLifeEnding(profile, stats, context: AnyRecord = {}) {
 
 // ─── STYLES ───────────────────────────────────────────────────────────────────
 const S = {
-  root: { fontFamily: "var(--font-sans)", background: "linear-gradient(180deg,#f4f7f8 0%,#e8eef0 48%,#f7f7f4 100%)", minHeight: "100vh", color: "var(--color-text-primary)" },
+  root: { fontFamily: "var(--font-sans)", background: "var(--page)", minHeight: "100vh", color: "var(--color-text-primary)" },
   shell: { width: "min(1120px,100%)", margin: "0 auto", padding: "16px 14px" },
   card: { background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", boxShadow: "0 8px 24px rgba(20,35,45,0.06)" },
-  panel: { background: "rgba(255,255,255,0.86)", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-lg)", boxShadow: "0 10px 32px rgba(20,35,45,0.07)" },
+  panel: { background: "var(--paper)", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-lg)", boxShadow: "var(--shadow)" },
   muted: { color: "var(--color-text-secondary)" },
-  tiny: { fontSize: "9px" },
+  tiny: { fontSize: "11px" },
   small: { fontSize: "11px" },
   med: { fontSize: "13px" },
 };
@@ -1036,7 +1037,7 @@ const warOpsContext = (ops: OpsState, ctx: AnyRecord): OpsState => ({
   mode: "war",
   day: ctx.day ?? ops.day,
   act: ctx.act ?? ops.act,
-  campaignLength: WAR_CAMPAIGN_DAYS,
+  campaignLength: ctx.length ?? ops.campaignLength,
   factionId: ctx.fid ?? ops.factionId,
   stats: { ...(ctx.stats || ops.stats || {}) },
   crisis: { ...(ctx.crisis || ops.crisis || {}) },
@@ -1093,7 +1094,7 @@ const warSummaryText = (state: AnyRecord) => {
   return [
     "STRAIT PROTOCOL: 2030 - War Room Summary",
     `Faction: ${F ? `${F.name} / ${F.sub}` : state.fid || "Unknown"}`,
-    `Day ${state.day}/${WAR_CAMPAIGN_DAYS}, Act ${state.act}, Turn ${Number(state.turn || 0) + 1}, Phase: ${state.phase}`,
+    `Day ${state.day}/${state.warOps.campaignLength}, Act ${state.act}, Turn ${Number(state.turn || 0) + 1}, Phase: ${state.phase}`,
     `Core stats: ${fmtEntries(state.stats, 14)}`,
     `Global crisis stats: ${fmtEntries(state.crisis, 15)}`,
     `Decision mix: ${fmtEntries(state.decisionCounts, 10) || "none"}`,
@@ -1137,7 +1138,7 @@ const whyWarChoice = (chosen: AnyRecord, crisis: StatMap = {}) => {
 function Tag({ tag, strike = false }: AnyRecord) {
   const col = tc(tag);
   return (
-    <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "8px", fontWeight: 600, whiteSpace: "nowrap", background: col.bg, color: col.tx, border: `0.5px solid ${col.bd}`, flexShrink: 0, marginTop: "2px" }}>
+    <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "8px", fontWeight: 600, whiteSpace: "nowrap", background: col.bg, color: col.tx, border: `0.5px solid ${col.bd}`, flexShrink: 0, marginTop: "2px" }}>
       {strike ? "⚡STRIKE" : tag}
     </span>
   );
@@ -1146,7 +1147,7 @@ function Tag({ tag, strike = false }: AnyRecord) {
 function StatBar({ label, value }: AnyRecord) {
   return (
     <div style={{ background: "var(--color-background-secondary)", borderRadius: "6px", padding: "4px 6px", textAlign: "center", border: `0.5px solid ${vBg(value)}` }}>
-      <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: "1px" }}>{label}</div>
+      <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: "1px" }}>{label}</div>
       <div style={{ fontSize: "15px", fontWeight: 500, color: vC(value) }}>{value}</div>
       <div style={{ height: "2px", borderRadius: "1px", background: "var(--color-border-tertiary)", marginTop: "2px" }}>
         <div style={{ height: "2px", borderRadius: "1px", width: `${value}%`, background: vC(value), transition: "width 0.3s" }} />
@@ -1162,13 +1163,13 @@ function PressureMetric({ id, value, meta }: AnyRecord) {
   return (
     <div style={{ background: bg, border: `0.5px solid ${color}`, borderRadius: "var(--border-radius-md)", padding: "6px 7px", minHeight: "55px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "baseline" }}>
-        <div style={{ fontSize: "8px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em", lineHeight: 1.2 }}>{meta?.label || id}</div>
+        <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em", lineHeight: 1.2 }}>{meta?.label || id}</div>
         <div style={{ fontSize: "14px", fontWeight: 800, color }}>{value}</div>
       </div>
       <div style={{ height: "3px", borderRadius: "999px", background: "rgba(255,255,255,0.65)", overflow: "hidden", margin: "4px 0 3px" }}>
         <div style={{ width: `${value}%`, height: "3px", borderRadius: "999px", background: color }} />
       </div>
-      <div style={{ fontSize: "8px", color, fontWeight: 700 }}>{status}</div>
+      <div style={{ fontSize: "10px", color, fontWeight: 700 }}>{status}</div>
     </div>
   );
 }
@@ -1181,13 +1182,13 @@ function CrisisTile({ id, value }: AnyRecord) {
   return (
     <div style={{ background: bg, border: `0.5px solid ${color}`, borderRadius: "var(--border-radius-md)", padding: "6px 7px", minHeight: "54px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "baseline", marginBottom: "3px" }}>
-        <div style={{ fontSize: "8px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em", lineHeight: 1.2 }}>{meta.label}</div>
+        <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em", lineHeight: 1.2 }}>{meta.label}</div>
         <div style={{ fontSize: "14px", fontWeight: 800, color }}>{value}</div>
       </div>
       <div style={{ height: "3px", borderRadius: "999px", background: "rgba(255,255,255,0.65)", overflow: "hidden", marginBottom: "3px" }}>
         <div style={{ width: `${value}%`, height: "3px", borderRadius: "999px", background: color }} />
       </div>
-      <div style={{ fontSize: "8px", color, fontWeight: 700 }}>{status}</div>
+      <div style={{ fontSize: "10px", color, fontWeight: 700 }}>{status}</div>
     </div>
   );
 }
@@ -1201,22 +1202,22 @@ function StrategicDashboard({ F, fid, stats, crisis, counts }: AnyRecord) {
     <div style={{ padding: "9px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(255,255,255,0.72)" }}>
       <div style={{ maxWidth: "1120px", margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: "8px" }}>
         <div style={{ ...S.card, padding: "10px", border: `1px solid ${F.bd}` }}>
-          <div style={{ fontSize: "9px", color: F.color, textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 800 }}>Strategic Posture</div>
+          <div style={{ fontSize: "11px", color: F.color, textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 800 }}>Strategic Posture</div>
           <div style={{ fontSize: "15px", fontWeight: 800, color: "var(--color-text-primary)", marginTop: "3px" }}>{posture}</div>
-          <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.45, marginTop: "5px" }}>{F.tagline}</div>
-          <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", lineHeight: 1.45, marginTop: "5px" }}>{identity.mechanic}</div>
+          <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.45, marginTop: "5px" }}>{F.tagline}</div>
+          <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", lineHeight: 1.45, marginTop: "5px" }}>{identity.mechanic}</div>
         </div>
         <div style={{ ...S.card, padding: "10px" }}>
-          <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 800, marginBottom: "6px" }}>Faction Pressure</div>
-          <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", lineHeight: 1.45, marginBottom: "7px" }}>{identity.why}</div>
+          <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 800, marginBottom: "6px" }}>Faction Pressure</div>
+          <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", lineHeight: 1.45, marginBottom: "7px" }}>{identity.why}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(118px,1fr))", gap: "5px" }}>
             {pressureKeys.map(k => <PressureMetric key={k} id={k} value={stats[k]} meta={identity.stats[k]} />)}
           </div>
         </div>
         <div style={{ ...S.card, padding: "10px" }}>
-          <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 800, marginBottom: "6px" }}>Decision Mix</div>
-          {used.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)" }}>No doctrine established yet.</div> : used.map(([k, v]) => (
-            <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "10px", color: "var(--color-text-secondary)", borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>
+          <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 800, marginBottom: "6px" }}>Decision Mix</div>
+          {used.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)" }}>No doctrine established yet.</div> : used.map(([k, v]) => (
+            <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px", color: "var(--color-text-secondary)", borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>
               <span>{k}</span><b style={{ color: "var(--color-text-primary)" }}>{v as number}</b>
             </div>
           ))}
@@ -1226,18 +1227,18 @@ function StrategicDashboard({ F, fid, stats, crisis, counts }: AnyRecord) {
   );
 }
 
-function ActProgress({ act, day, F }: AnyRecord) {
+function ActProgress({ act, day, F, warLength }: AnyRecord) {
   return (
     <div style={{ padding: "7px 14px", background: "var(--color-background-secondary)", borderBottom: "0.5px solid var(--color-border-tertiary)" }}>
-      <div style={{ maxWidth: "1120px", margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(6,1fr)", gap: "4px" }}>
+      <div className="act-grid" style={{ maxWidth: "1120px", margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(6,1fr)", gap: "4px" }}>
         {[1, 2, 3, 4, 5, 6].map(a => (
           <div key={a} style={{ border: `0.5px solid ${a === act ? F.bd : "var(--color-border-tertiary)"}`, background: a < act ? "#EAF3DE" : a === act ? F.bg : "var(--color-background-primary)", borderRadius: "var(--border-radius-md)", padding: "5px 6px", minHeight: "42px" }}>
-            <div style={{ fontSize: "8px", color: a <= act ? F.color : "var(--color-text-tertiary)", fontWeight: 800, textTransform: "uppercase" }}>Act {a}</div>
-            <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", lineHeight: 1.25 }}>{ACTS[a]}</div>
+            <div style={{ fontSize: "10px", color: a <= act ? F.color : "var(--color-text-tertiary)", fontWeight: 800, textTransform: "uppercase" }}>Act {a}</div>
+            <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.25 }}>{ACTS[a]}</div>
           </div>
         ))}
       </div>
-      <div style={{ maxWidth: "1120px", margin: "5px auto 0", fontSize: "9px", color: "var(--color-text-tertiary)", textAlign: "right" }}>Day {day}/{WAR_CAMPAIGN_DAYS}</div>
+      <div style={{ maxWidth: "1120px", margin: "5px auto 0", fontSize: "11px", color: "var(--color-text-tertiary)", textAlign: "right" }}>Day {day}/{warLength}</div>
     </div>
   );
 }
@@ -1246,18 +1247,18 @@ function WarRoomSidePanel({ log, timeline }: AnyRecord) {
   return (
     <div style={{ display: "grid", gap: "8px" }}>
       <div style={{ ...S.panel, padding: "11px", maxHeight: "260px", overflow: "auto" }}>
-        <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Crisis Timeline</div>
-        {timeline.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No turning points recorded yet. Major decisions, fleet orders, and crisis chains will appear here once the campaign starts bending history.</div> : timeline.slice().reverse().map((t, i) => (
+        <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Crisis Timeline</div>
+        {timeline.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No turning points recorded yet. Major decisions, fleet orders, and crisis chains will appear here once the campaign starts bending history.</div> : timeline.slice().reverse().map((t, i) => (
           <div key={i} style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "6px 0" }}>
-            <div style={{ fontSize: "9px", color: "#854F0B", fontWeight: 800 }}>D{t.day} · Act {t.act} · {t.title}</div>
-            <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{t.body}</div>
+            <div style={{ fontSize: "11px", color: "#854F0B", fontWeight: 800 }}>D{t.day} · Act {t.act} · {t.title}</div>
+            <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{t.body}</div>
           </div>
         ))}
       </div>
       <div style={{ ...S.panel, padding: "11px", maxHeight: "300px", overflow: "auto" }}>
-        <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>War Room Log</div>
-        {log.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No decisions recorded yet. Your choices, blocked fleet orders, sudden events, and consequence notes will collect here.</div> : log.slice().reverse().map((l, i) => (
-          <div key={i} style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.5, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "6px 0" }}>{l}</div>
+        <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>War Room Log</div>
+        {log.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No decisions recorded yet. Your choices, blocked fleet orders, sudden events, and consequence notes will collect here.</div> : log.slice().reverse().map((l, i) => (
+          <div key={i} style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.5, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "6px 0" }}>{l}</div>
         ))}
       </div>
     </div>
@@ -1271,20 +1272,20 @@ function WarOperationsPanel({ ops, onStart, onAbandon }: AnyRecord) {
   return (
     <div style={{ ...S.panel, padding: "11px", display: "grid", gap: "8px" }}>
       <div>
-        <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "3px" }}>Operations</div>
-        <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>{active.length} active · {history.length} recorded</div>
+        <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "3px" }}>Operations</div>
+        <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>{active.length} active · {history.length} recorded</div>
       </div>
       <div style={{ display: "grid", gap: "5px" }}>
-        {active.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>No active operations.</div> : active.map(op => {
+        {active.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>No active operations.</div> : active.map(op => {
           const def = WAR_OPERATIONS.find(d => d.id === op.id);
           return (
             <div key={op.instanceId} style={{ border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", padding: "7px", background: "var(--color-background-secondary)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "flex-start" }}>
                 <div>
-                  <div style={{ fontSize: "10px", fontWeight: 800, color: "var(--color-text-primary)" }}>{def?.title || op.id}</div>
-                  <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)" }}>{op.status} · {op.progress}/{op.duration} days · risk {def?.risk || "n/a"}</div>
+                  <div style={{ fontSize: "12px", fontWeight: 800, color: "var(--color-text-primary)" }}>{def?.title || op.id}</div>
+                  <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>{op.status} · {op.progress}/{op.duration} days · risk {def?.risk || "n/a"}</div>
                 </div>
-                <button onClick={() => onAbandon(op.instanceId)} style={{ fontSize: "8px", padding: "3px 6px", borderRadius: "var(--border-radius-md)", border: "0.5px solid #F09595", background: "#FCEBEB", color: "#A32D2D", cursor: "pointer", fontWeight: 800 }}>Abandon</button>
+                <button onClick={() => onAbandon(op.instanceId)} style={{ fontSize: "10px", padding: "3px 6px", borderRadius: "var(--border-radius-md)", border: "0.5px solid #F09595", background: "#FCEBEB", color: "#A32D2D", cursor: "pointer", fontWeight: 800 }}>Abandon</button>
               </div>
               <div style={{ height: "3px", borderRadius: "2px", background: "var(--color-background-primary)", marginTop: "6px", overflow: "hidden" }}>
                 <div style={{ height: "100%", width: `${Math.min(100, Math.round((op.progress / Math.max(1, op.duration)) * 100))}%`, background: op.status === "ready" ? "#1D9E75" : op.status === "suspended" ? "#BA7517" : "#185FA5" }} />
@@ -1298,14 +1299,14 @@ function WarOperationsPanel({ ops, onStart, onAbandon }: AnyRecord) {
           <button key={op.id} onClick={() => canStart && onStart(op.id)} disabled={!canStart}
             title={reasons.join(" ")}
             style={{ textAlign: "left", padding: "7px", borderRadius: "var(--border-radius-md)", border: "0.5px solid var(--color-border-tertiary)", background: canStart ? "var(--color-background-primary)" : "var(--color-background-secondary)", color: canStart ? "var(--color-text-primary)" : "var(--color-text-tertiary)", cursor: canStart ? "pointer" : "not-allowed", fontFamily: "var(--font-sans)" }}>
-            <div style={{ fontSize: "10px", fontWeight: 800 }}>{canStart ? "+ " : ""}{op.title}</div>
-            <div style={{ fontSize: "8px", lineHeight: 1.35 }}>{canStart ? `${op.durationDays} days · risk ${op.risk}` : reasons[0]}</div>
+            <div style={{ fontSize: "12px", fontWeight: 800 }}>{canStart ? "+ " : ""}{op.title}</div>
+            <div style={{ fontSize: "10px", lineHeight: 1.35 }}>{canStart ? `${op.durationDays} days · risk ${op.risk}` : reasons[0]}</div>
           </button>
         ))}
       </div>
       {history.length > 0 && (
         <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: "7px", display: "grid", gap: "3px" }}>
-          {history.slice(-3).reverse().map((h, i) => <div key={`${h.instanceId || h.id}-${i}`} style={{ fontSize: "9px", color: "var(--color-text-secondary)", lineHeight: 1.35 }}>D{h.day} · {h.title} — {h.outcome}</div>)}
+          {history.slice(-3).reverse().map((h, i) => <div key={`${h.instanceId || h.id}-${i}`} style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.35 }}>D{h.day} · {h.title} — {h.outcome}</div>)}
         </div>
       )}
     </div>
@@ -1319,20 +1320,20 @@ function LifeProjectsPanel({ ops, onStart, onAbandon }: AnyRecord) {
   return (
     <div style={{ ...S.panel, padding: "11px", display: "grid", gap: "8px" }}>
       <div>
-        <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "3px" }}>Projects</div>
-        <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>{active.length} active · {history.length} recorded</div>
+        <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "3px" }}>Projects</div>
+        <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>{active.length} active · {history.length} recorded</div>
       </div>
       <div style={{ display: "grid", gap: "5px" }}>
-        {active.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>No active projects.</div> : active.map(op => {
+        {active.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.45 }}>No active projects.</div> : active.map(op => {
           const def = LIFE_PROJECTS.find(d => d.id === op.id);
           return (
             <div key={op.instanceId} style={{ border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", padding: "7px", background: "var(--color-background-secondary)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "flex-start" }}>
                 <div>
-                  <div style={{ fontSize: "10px", fontWeight: 800, color: "var(--color-text-primary)" }}>{def?.title || op.id}</div>
-                  <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)" }}>{op.status} · {op.progress}/{op.duration} days · risk {def?.risk || "n/a"}</div>
+                  <div style={{ fontSize: "12px", fontWeight: 800, color: "var(--color-text-primary)" }}>{def?.title || op.id}</div>
+                  <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>{op.status} · {op.progress}/{op.duration} days · risk {def?.risk || "n/a"}</div>
                 </div>
-                <button onClick={() => onAbandon(op.instanceId)} style={{ fontSize: "8px", padding: "3px 6px", borderRadius: "var(--border-radius-md)", border: "0.5px solid #F09595", background: "#FCEBEB", color: "#A32D2D", cursor: "pointer", fontWeight: 800 }}>Abandon</button>
+                <button onClick={() => onAbandon(op.instanceId)} style={{ fontSize: "10px", padding: "3px 6px", borderRadius: "var(--border-radius-md)", border: "0.5px solid #F09595", background: "#FCEBEB", color: "#A32D2D", cursor: "pointer", fontWeight: 800 }}>Abandon</button>
               </div>
               <div style={{ height: "3px", borderRadius: "2px", background: "var(--color-background-primary)", marginTop: "6px", overflow: "hidden" }}>
                 <div style={{ height: "100%", width: `${Math.min(100, Math.round((op.progress / Math.max(1, op.duration)) * 100))}%`, background: op.status === "ready" ? "#1D9E75" : op.status === "suspended" ? "#BA7517" : "#EF9F27" }} />
@@ -1346,14 +1347,14 @@ function LifeProjectsPanel({ ops, onStart, onAbandon }: AnyRecord) {
           <button key={op.id} onClick={() => canStart && onStart(op.id)} disabled={!canStart}
             title={reasons.join(" ")}
             style={{ textAlign: "left", padding: "7px", borderRadius: "var(--border-radius-md)", border: "0.5px solid var(--color-border-tertiary)", background: canStart ? "var(--color-background-primary)" : "var(--color-background-secondary)", color: canStart ? "var(--color-text-primary)" : "var(--color-text-tertiary)", cursor: canStart ? "pointer" : "not-allowed", fontFamily: "var(--font-sans)" }}>
-            <div style={{ fontSize: "10px", fontWeight: 800 }}>{canStart ? "+ " : ""}{op.title}</div>
-            <div style={{ fontSize: "8px", lineHeight: 1.35 }}>{canStart ? `${op.durationDays} days · risk ${op.risk}` : reasons[0]}</div>
+            <div style={{ fontSize: "12px", fontWeight: 800 }}>{canStart ? "+ " : ""}{op.title}</div>
+            <div style={{ fontSize: "10px", lineHeight: 1.35 }}>{canStart ? `${op.durationDays} days · risk ${op.risk}` : reasons[0]}</div>
           </button>
         ))}
       </div>
       {history.length > 0 && (
         <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: "7px", display: "grid", gap: "3px" }}>
-          {history.slice(-3).reverse().map((h, i) => <div key={`${h.instanceId || h.id}-${i}`} style={{ fontSize: "9px", color: "var(--color-text-secondary)", lineHeight: 1.35 }}>D{h.day} · {h.title} — {h.outcome}</div>)}
+          {history.slice(-3).reverse().map((h, i) => <div key={`${h.instanceId || h.id}-${i}`} style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.35 }}>D{h.day} · {h.title} — {h.outcome}</div>)}
         </div>
       )}
     </div>
@@ -1362,12 +1363,12 @@ function LifeProjectsPanel({ ops, onStart, onAbandon }: AnyRecord) {
 
 function CampaignControls({ mode, canLoad, message, onSave, onLoad, onClear, onExport, onRestart }: AnyRecord) {
   const btn = (label, fn, disabled = false, tone = "plain") => (
-    <button onClick={fn} disabled={disabled} style={{ fontSize: "9px", padding: "5px 8px", borderRadius: "var(--border-radius-md)", border: `0.5px solid ${tone === "danger" ? "#F09595" : tone === "good" ? "#97C459" : "var(--color-border-tertiary)"}`, background: disabled ? "var(--color-background-secondary)" : tone === "danger" ? "#FCEBEB" : tone === "good" ? "#EAF3DE" : "var(--color-background-primary)", color: disabled ? "var(--color-text-tertiary)" : tone === "danger" ? "#A32D2D" : tone === "good" ? "#3B6D11" : "var(--color-text-secondary)", cursor: disabled ? "not-allowed" : "pointer", fontWeight: 700, fontFamily: "var(--font-sans)" }}>{label}</button>
+    <button onClick={fn} disabled={disabled} style={{ fontSize: "11px", padding: "5px 8px", borderRadius: "var(--border-radius-md)", border: `0.5px solid ${tone === "danger" ? "#F09595" : tone === "good" ? "#97C459" : "var(--color-border-tertiary)"}`, background: disabled ? "var(--color-background-secondary)" : tone === "danger" ? "#FCEBEB" : tone === "good" ? "#EAF3DE" : "var(--color-background-primary)", color: disabled ? "var(--color-text-tertiary)" : tone === "danger" ? "#A32D2D" : tone === "good" ? "#3B6D11" : "var(--color-text-secondary)", cursor: disabled ? "not-allowed" : "pointer", fontWeight: 700, fontFamily: "var(--font-sans)" }}>{label}</button>
   );
   return (
-    <div style={{ padding: "6px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(255,255,255,0.72)" }}>
+    <div className="campaign-bar" style={{ padding: "6px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(255,255,255,0.72)" }}>
       <div style={{ maxWidth: "1120px", margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", lineHeight: 1.35 }}><b style={{ color: "var(--color-text-secondary)" }}>{mode}</b>{message ? ` - ${message}` : ""}</div>
+        <div role="status" style={{ fontSize: "11px", color: "var(--color-text-tertiary)", lineHeight: 1.35 }}><b className="campaign-name">{mode}</b>{message ? ` - ${message}` : ""}</div>
         <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
           {btn("Save", onSave, false, "good")}
           {btn("Load", onLoad, !canLoad)}
@@ -1386,15 +1387,15 @@ function EndingOpsRecordPanel({ ops, title = "Operations Record" }: AnyRecord) {
   const lines = data.recordLines.length ? data.recordLines.slice(-5).reverse() : ["No operations or projects recorded."];
   return (
     <div style={{ ...S.card, padding: "10px", textAlign: "left" }}>
-      <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>{title}</div>
+      <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>{title}</div>
       <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" }}>
         {Object.entries(data.counts).filter(([, v]) => Number(v) > 0).map(([k, v]) => (
-          <span key={k} style={{ fontSize: "8px", padding: "2px 6px", borderRadius: "999px", background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-tertiary)", color: "var(--color-text-secondary)" }}>{k}: {v as number}</span>
+          <span key={k} style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "999px", background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-tertiary)", color: "var(--color-text-secondary)" }}>{k}: {v as number}</span>
         ))}
       </div>
-      {lines.map((line, i) => <div key={i} style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>{line}</div>)}
+      {lines.map((line, i) => <div key={i} style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>{line}</div>)}
       {(data.incompleteLines.length > 0 || data.activeLines.length > 0) && (
-        <div style={{ fontSize: "9px", color: "#854F0B", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: "5px" }}>
+        <div style={{ fontSize: "11px", color: "#854F0B", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: "5px" }}>
           {[...data.incompleteLines, ...data.activeLines].join(" ")}
         </div>
       )}
@@ -1407,20 +1408,20 @@ function FleetCard({ fl }: AnyRecord) {
   return (
     <div style={{ ...S.card, padding: "5px 8px", border: `0.5px solid ${isCrit ? "#F09595" : "var(--color-border-tertiary)"}` }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1px" }}>
-        <span style={{ fontSize: "9px", fontWeight: 500, color: "var(--color-text-primary)" }}>{fl.name}</span>
-        {fl.u > 0 && <span style={{ fontSize: "8px", color: "var(--color-text-tertiary)" }}>{fl.u > 999 ? `${Math.round(fl.u / 1000)}k` : fl.u}u</span>}
+        <span style={{ fontSize: "11px", fontWeight: 500, color: "var(--color-text-primary)" }}>{fl.name}</span>
+        {fl.u > 0 && <span style={{ fontSize: "10px", color: "var(--color-text-tertiary)" }}>{fl.u > 999 ? `${Math.round(fl.u / 1000)}k` : fl.u}u</span>}
       </div>
-      <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", marginBottom: "3px" }}>{fl.type}</div>
+      <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", marginBottom: "3px" }}>{fl.type}</div>
       <div style={{ display: "flex", gap: "2px", flexWrap: "wrap", marginBottom: "2px" }}>
-        <span style={{ fontSize: "8px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: stC(fl.status), border: "0.5px solid currentColor" }}>{fl.status}</span>
-        <span style={{ fontSize: "8px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: thrC(fl.threat), border: `0.5px solid ${thrC(fl.threat)}` }}>⚠{fl.threat}</span>
-        <span style={{ fontSize: "8px", padding: "0 4px", borderRadius: "4px", background: "var(--color-background-secondary)", color: "var(--color-text-tertiary)", border: "0.5px solid var(--color-border-tertiary)" }}>{fl.front}</span>
+        <span style={{ fontSize: "10px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: stC(fl.status), border: "0.5px solid currentColor" }}>{fl.status}</span>
+        <span style={{ fontSize: "10px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: thrC(fl.threat), border: `0.5px solid ${thrC(fl.threat)}` }}>⚠{fl.threat}</span>
+        <span style={{ fontSize: "10px", padding: "0 4px", borderRadius: "4px", background: "var(--color-background-secondary)", color: "var(--color-text-tertiary)", border: "0.5px solid var(--color-border-tertiary)" }}>{fl.front}</span>
       </div>
       <div style={{ display: "flex", gap: "6px" }}>
-        {fl.eta > 0 && <span style={{ fontSize: "8px", color: "#BA7517" }}>🕐{fl.eta}d ETA</span>}
-        <span style={{ fontSize: "8px", color: supC(fl.sup), fontWeight: 500 }}>📦{fl.sup >= 999 ? "∞" : fl.sup + "d"}</span>
+        {fl.eta > 0 && <span style={{ fontSize: "10px", color: "#BA7517" }}>🕐{fl.eta}d ETA</span>}
+        <span style={{ fontSize: "10px", color: supC(fl.sup), fontWeight: 500 }}>📦{fl.sup >= 999 ? "∞" : fl.sup + "d"}</span>
       </div>
-      {fl.note && <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", marginTop: "2px", fontStyle: "italic", lineHeight: 1.3 }}>{fl.note}</div>}
+      {fl.note && <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", marginTop: "2px", fontStyle: "italic", lineHeight: 1.3 }}>{fl.note}</div>}
     </div>
   );
 }
@@ -1432,30 +1433,30 @@ function FleetOpsCard({ fl, onAction, commandPoints = FLEET_COMMAND_POINTS_PER_D
   return (
     <div style={{ ...S.card, padding: "7px 8px", border: `0.5px solid ${isCrit ? "#F09595" : "var(--color-border-tertiary)"}` }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1px", gap: "6px" }}>
-        <span style={{ fontSize: "9px", fontWeight: 650, color: "var(--color-text-primary)" }}>{fl.name}</span>
-        {fl.u > 0 && <span style={{ fontSize: "8px", color: "var(--color-text-tertiary)", whiteSpace: "nowrap" }}>{fl.u > 999 ? `${Math.round(fl.u / 1000)}k` : fl.u}u</span>}
+        <span style={{ fontSize: "11px", fontWeight: 650, color: "var(--color-text-primary)" }}>{fl.name}</span>
+        {fl.u > 0 && <span style={{ fontSize: "10px", color: "var(--color-text-tertiary)", whiteSpace: "nowrap" }}>{fl.u > 999 ? `${Math.round(fl.u / 1000)}k` : fl.u}u</span>}
       </div>
-      <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", marginBottom: "3px" }}>{fl.type}</div>
+      <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", marginBottom: "3px" }}>{fl.type}</div>
       <div style={{ display: "flex", gap: "2px", flexWrap: "wrap", marginBottom: "3px" }}>
-        <span style={{ fontSize: "8px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: stC(fl.status), border: "0.5px solid currentColor" }}>{fl.status}</span>
-        <span style={{ fontSize: "8px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: thrC(fl.threat), border: `0.5px solid ${thrC(fl.threat)}` }}>Risk {fl.threat}</span>
-        <span style={{ fontSize: "8px", padding: "0 4px", borderRadius: "4px", background: "var(--color-background-secondary)", color: "var(--color-text-tertiary)", border: "0.5px solid var(--color-border-tertiary)" }}>{fl.location || fl.front}</span>
+        <span style={{ fontSize: "10px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: stC(fl.status), border: "0.5px solid currentColor" }}>{fl.status}</span>
+        <span style={{ fontSize: "10px", padding: "0 4px", borderRadius: "4px", background: thrBg(fl.threat), color: thrC(fl.threat), border: `0.5px solid ${thrC(fl.threat)}` }}>Risk {fl.threat}</span>
+        <span style={{ fontSize: "10px", padding: "0 4px", borderRadius: "4px", background: "var(--color-background-secondary)", color: "var(--color-text-tertiary)", border: "0.5px solid var(--color-border-tertiary)" }}>{fl.location || fl.front}</span>
       </div>
-      <div style={{ fontSize: "8px", color: "var(--color-text-secondary)", marginBottom: "3px" }}>Mission: {fl.mission}</div>
+      <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", marginBottom: "3px" }}>Mission: {fl.mission}</div>
       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-        <span style={{ fontSize: "8px", color: "#BA7517" }}>ETA {fl.eta || 0}d</span>
-        <span style={{ fontSize: "8px", color: supC(fl.sup), fontWeight: 600 }}>Supply {fl.sup >= 999 ? "open" : fl.sup + "d"}</span>
-        <span style={{ fontSize: "8px", color: riskC(100 - fl.fuel), fontWeight: 600 }}>Fuel {fl.fuel}%</span>
-        <span style={{ fontSize: "8px", color: vC(fl.readiness), fontWeight: 600 }}>Ready {fl.readiness}%</span>
+        <span style={{ fontSize: "10px", color: "#BA7517" }}>ETA {fl.eta || 0}d</span>
+        <span style={{ fontSize: "10px", color: supC(fl.sup), fontWeight: 600 }}>Supply {fl.sup >= 999 ? "open" : fl.sup + "d"}</span>
+        <span style={{ fontSize: "10px", color: riskC(100 - fl.fuel), fontWeight: 600 }}>Fuel {fl.fuel}%</span>
+        <span style={{ fontSize: "10px", color: vC(fl.readiness), fontWeight: 600 }}>Ready {fl.readiness}%</span>
       </div>
-      {fl.note && <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", marginTop: "2px", fontStyle: "italic", lineHeight: 1.3 }}>{fl.note}</div>}
-      {orderedToday && <div style={{ fontSize: "8px", color: "#854F0B", marginTop: "3px", fontWeight: 650 }}>Orders issued today</div>}
+      {fl.note && <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", marginTop: "2px", fontStyle: "italic", lineHeight: 1.3 }}>{fl.note}</div>}
+      {orderedToday && <div style={{ fontSize: "10px", color: "#854F0B", marginTop: "3px", fontWeight: 650 }}>Orders issued today</div>}
       <div style={{ display: "flex", gap: "3px", flexWrap: "wrap", marginTop: "5px" }}>
         {actions.map(a => {
           const cost = fleetActionCost(a);
           const blocked = orderedToday || cost > commandPoints || !!fleetStatusBlockReason(fl, a);
           return (
-          <button key={a} disabled={blocked} title={blocked ? orderedToday ? "This fleet already received orders today" : cost > commandPoints ? "No Fleet Command Points remaining" : "Action unavailable due to fleet status" : `${cost} Fleet Command Point${cost === 1 ? "" : "s"}`} onClick={() => onAction(a)} style={{ fontSize: "8px", padding: "2px 5px", borderRadius: "5px", border: `0.5px solid ${blocked ? "var(--color-border-tertiary)" : "#185FA5"}`, background: blocked ? "var(--color-background-secondary)" : "var(--color-background-primary)", color: blocked ? "var(--color-text-tertiary)" : "var(--color-text-secondary)", cursor: blocked ? "not-allowed" : "pointer", opacity: blocked ? 0.58 : 1, fontFamily: "var(--font-sans)" }}>
+          <button key={a} disabled={blocked} title={blocked ? orderedToday ? "This fleet already received orders today" : cost > commandPoints ? "No Fleet Command Points remaining" : "Action unavailable due to fleet status" : `${cost} Fleet Command Point${cost === 1 ? "" : "s"}`} onClick={() => onAction(a)} style={{ fontSize: "10px", padding: "2px 5px", borderRadius: "5px", border: `0.5px solid ${blocked ? "var(--color-border-tertiary)" : "#185FA5"}`, background: blocked ? "var(--color-background-secondary)" : "var(--color-background-primary)", color: blocked ? "var(--color-text-tertiary)" : "var(--color-text-secondary)", cursor: blocked ? "not-allowed" : "pointer", opacity: blocked ? 0.58 : 1, fontFamily: "var(--font-sans)" }}>
             {a}{cost > 1 ? ` ${cost}` : ""}
           </button>
           );
@@ -1466,33 +1467,33 @@ function FleetOpsCard({ fl, onAction, commandPoints = FLEET_COMMAND_POINTS_PER_D
 }
 
 function FactionScreen({ onPick }: AnyRecord) {
+  const [length, setLength] = useState(WAR_CAMPAIGN_DAYS);
   return (
     <div style={S.shell}>
-      <div style={{ ...S.panel, padding: "16px", marginBottom: "12px" }}>
-        <div style={{ fontSize: "22px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--color-text-primary)", marginBottom: "4px" }}>STRAIT PROTOCOL: 2030</div>
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
-          {["Taiwan Strait Crisis", "6 Factions", "6 Acts", `Day ${WAR_CAMPAIGN_DAYS}`].map(x => <span key={x} style={{ fontSize: "9px", padding: "3px 8px", borderRadius: "999px", background: "#E6F1FB", color: "#185FA5", border: "0.5px solid #85B7EB", fontWeight: 600 }}>{x}</span>)}
+      <header className="chapter">
+        <p className="kicker">War Room · Six acts</p><h1>Choose your faction</h1>
+        <div className="durations" aria-label="War Room campaign length">
+          {[60, 120].map(days => <button key={days} aria-pressed={length === days} onClick={() => setLength(days)}>{days} days</button>)}
         </div>
-        <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.65 }}>Choose your faction. Each plays a different strategic game with its own win conditions, pressures, fleets, and crisis tools.</div>
-      </div>
+      </header>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "10px" }}>
         {Object.values(FACTIONS).map(f => (
-          <div key={f.id} onClick={() => onPick(f.id)}
+          <button className="faction-card" key={f.id} onClick={() => onPick(f.id, length)}
             style={{ ...S.card, padding: "13px", border: `1px solid ${f.bd}`, cursor: "pointer", transition: "all 0.15s" }}
             onMouseEnter={e => { e.currentTarget.style.background = f.bg; e.currentTarget.style.transform = "translateY(-1px)"; }}
             onMouseLeave={e => { e.currentTarget.style.background = "var(--color-background-primary)"; }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "flex-start", marginBottom: "2px" }}>
               <div style={{ fontSize: "12px", fontWeight: 700, color: f.color }}>{f.flag} {f.name}</div>
-              <span style={{ fontSize: "8px", padding: "2px 6px", borderRadius: "999px", background: f.bg, color: f.color, border: `0.5px solid ${f.bd}`, whiteSpace: "nowrap" }}>PLAY</span>
+              <span style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "999px", background: f.bg, color: f.color, border: `0.5px solid ${f.bd}`, whiteSpace: "nowrap" }}>PLAY</span>
             </div>
-            <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", marginBottom: "5px" }}>{f.sub}</div>
-            <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", marginBottom: "6px", lineHeight: 1.4 }}>{f.tagline}</div>
+            <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", marginBottom: "5px" }}>{f.sub}</div>
+            <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginBottom: "6px", lineHeight: 1.4 }}>{f.tagline}</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "3px", marginBottom: "5px" }}>
-              {f.traits.map(t => <span key={t} style={{ fontSize: "8px", padding: "1px 6px", borderRadius: "8px", border: `0.5px solid ${f.bd}`, color: f.color, background: f.bg }}>{t}</span>)}
+              {f.traits.map(t => <span key={t} style={{ fontSize: "10px", padding: "1px 6px", borderRadius: "8px", border: `0.5px solid ${f.bd}`, color: f.color, background: f.bg }}>{t}</span>)}
             </div>
-            <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", lineHeight: 1.5 }}>{f.pressure}</div>
-          </div>
+            <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.5 }}>{f.pressure}</div>
+          </button>
         ))}
       </div>
     </div>
@@ -1500,54 +1501,28 @@ function FactionScreen({ onPick }: AnyRecord) {
 }
 
 function MainMenu({ onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyRecord) {
-  const modeCard = (title, eyebrow, body, accent, bg, onClick, chips) => (
-    <button onClick={onClick}
-      style={{ ...S.panel, cursor: "pointer", padding: "18px", textAlign: "left", fontFamily: "var(--font-sans)", minHeight: "210px", display: "flex", flexDirection: "column", justifyContent: "space-between", overflow: "hidden" }}
-      onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 16px 44px rgba(20,35,45,0.12)"; }}
-      onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 10px 32px rgba(20,35,45,0.07)"; }}
-    >
-      <div>
-        <div style={{ fontSize: "9px", color: accent, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700, marginBottom: "8px" }}>{eyebrow}</div>
-        <div style={{ fontSize: "22px", fontWeight: 750, color: "var(--color-text-primary)", marginBottom: "8px" }}>{title}</div>
-        <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.65, maxWidth: "36em" }}>{body}</div>
-      </div>
-      <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginTop: "18px" }}>
-        {chips.map(x => <span key={x} style={{ fontSize: "9px", padding: "3px 8px", borderRadius: "999px", background: bg, border: `0.5px solid ${accent}`, color: accent, fontWeight: 600 }}>{x}</span>)}
-      </div>
-    </button>
-  );
   return (
-    <div style={{ ...S.shell, paddingTop: "28px" }}>
-      <div style={{ ...S.panel, padding: "22px", marginBottom: "12px", borderTop: "3px solid #185FA5" }}>
-        <div style={{ fontSize: "10px", color: "#3B6D11", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "6px" }}>Crisis Command Interface</div>
-        <div style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "0.04em", color: "var(--color-text-primary)", marginBottom: "6px" }}>STRAIT PROTOCOL: 2030</div>
-        <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.65, maxWidth: "700px" }}>Pick the lens you want: run the strategic war room, or drop into a civilian survival campaign as Phase 2 starts coming online.</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "6px", marginTop: "16px" }}>
-          {[
-            ["War Room", "Playable"],
-            ["Life Mode", "Playable"],
-            ["Build", "Local + Pages"],
-            ["Scope", "Prototype"]
-          ].map(([k, v]) => (
-            <div key={k} style={{ background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", padding: "8px 10px" }}>
-              <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{k}</div>
-              <div style={{ fontSize: "12px", color: "var(--color-text-primary)", fontWeight: 650, marginTop: "2px" }}>{v}</div>
-            </div>
-          ))}
+    <main className="lobby">
+      <header className="cover">
+        <div className="cover-copy">
+          <p className="kicker">Taiwan Strait · 2030</p>
+          <h1>Strait<br /><em>Protocol</em></h1>
+          <p className="intro">Direct a government through the crisis, or live through it one household decision at a time.</p>
         </div>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: "12px" }}>
-        {modeCard("War Room Mode", "Strategic Command", "Play the current strategic crisis game with factions, fleets, diplomatic choices, sudden events, and national endings.", "#185FA5", "#E6F1FB", onWar, ["Factions", "Fleets", "Crisis Cards", "Endings"])}
-        {modeCard("Life During Chaos Mode", "Civilian Survival", "Keep your household afloat, decide when to help your neighbors, and carry the relief you organize into the War Room.", "#854F0B", "#FAEEDA", onLife, ["Cities", "Roles", "Markets", "Event Log"])}
+        <small className="credit">Taiwan Strait from orbit · NASA</small>
+      </header>
+      <div className="mode-grid">
+        <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Choose a faction and steer six acts of diplomacy, scarcity and public pressure.</span><i aria-hidden="true">↗</i></button>
+        <button className="mode-card life" onClick={onLife}><span className="kicker">Civilian campaign</span><strong>Life During Chaos Mode</strong><span>Build a life in the city. What you organize on your block can change the wider crisis.</span><i aria-hidden="true">↗</i></button>
       </div>
       <div style={{ ...S.panel, padding: "10px", marginTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <div style={{ fontSize: "10px", color: "var(--color-text-secondary)" }}>{saveMessage || (canLoad ? "A saved campaign is available on this browser." : "No saved campaign found on this browser.")}</div>
+        <div style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>{saveMessage || (canLoad ? "A saved campaign is available on this browser." : "No saved campaign found on this browser.")}</div>
         <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          <button onClick={onLoad} disabled={!canLoad} style={{ padding: "7px 10px", borderRadius: "var(--border-radius-md)", border: "0.5px solid var(--color-border-tertiary)", background: canLoad ? "var(--color-background-primary)" : "var(--color-background-secondary)", color: canLoad ? "var(--color-text-primary)" : "var(--color-text-tertiary)", cursor: canLoad ? "pointer" : "not-allowed", fontSize: "10px", fontWeight: 700 }}>Load Saved Campaign</button>
-          <button onClick={onClear} disabled={!canLoad} style={{ padding: "7px 10px", borderRadius: "var(--border-radius-md)", border: "0.5px solid #F09595", background: canLoad ? "#FCEBEB" : "var(--color-background-secondary)", color: canLoad ? "#A32D2D" : "var(--color-text-tertiary)", cursor: canLoad ? "pointer" : "not-allowed", fontSize: "10px", fontWeight: 700 }}>Clear Save</button>
+          <button onClick={onLoad} disabled={!canLoad} style={{ padding: "7px 10px", borderRadius: "var(--border-radius-md)", border: "0.5px solid var(--color-border-tertiary)", background: canLoad ? "var(--color-background-primary)" : "var(--color-background-secondary)", color: canLoad ? "var(--color-text-primary)" : "var(--color-text-tertiary)", cursor: canLoad ? "pointer" : "not-allowed", fontSize: "12px", fontWeight: 700 }}>Load Saved Campaign</button>
+          <button onClick={onClear} disabled={!canLoad} style={{ padding: "7px 10px", borderRadius: "var(--border-radius-md)", border: "0.5px solid #F09595", background: canLoad ? "#FCEBEB" : "var(--color-background-secondary)", color: canLoad ? "#A32D2D" : "var(--color-text-tertiary)", cursor: canLoad ? "pointer" : "not-allowed", fontSize: "12px", fontWeight: 700 }}>Clear Save</button>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -1556,15 +1531,15 @@ function LifeSetupScreen({ draft, setDraft, onStart, onBack }: AnyRecord) {
   const preview = buildLifeProfile(draft);
   const optionGrid = (title, keyName, items) => (
     <div style={{ marginBottom: "14px" }}>
-      <div style={{ fontSize: "10px", color: "#854F0B", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px", fontWeight: 700 }}>{title}</div>
+      <div style={{ fontSize: "12px", color: "#854F0B", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px", fontWeight: 700 }}>{title}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: "7px" }}>
         {Object.values(items).map((it: any) => (
-          <button key={it.id} onClick={() => pick(keyName, it.id)} style={{ ...S.card, cursor: "pointer", textAlign: "left", padding: "11px", border: `1px solid ${draft[keyName] === it.id ? "#EF9F27" : "var(--color-border-tertiary)"}`, background: draft[keyName] === it.id ? "#fff7e8" : "var(--color-background-primary)", fontFamily: "var(--font-sans)" }}>
+          <button aria-pressed={draft[keyName] === it.id} key={it.id} onClick={() => pick(keyName, it.id)} style={{ ...S.card, cursor: "pointer", textAlign: "left", padding: "11px", border: `1px solid ${draft[keyName] === it.id ? "#EF9F27" : "var(--color-border-tertiary)"}`, background: draft[keyName] === it.id ? "#fff7e8" : "var(--color-background-primary)", fontFamily: "var(--font-sans)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "center" }}>
               <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-text-primary)" }}>{it.name}</div>
-              {draft[keyName] === it.id && <span style={{ fontSize: "8px", color: "#854F0B", fontWeight: 800 }}>SELECTED</span>}
+              {draft[keyName] === it.id && <span style={{ fontSize: "10px", color: "#854F0B", fontWeight: 800 }}>SELECTED</span>}
             </div>
-            <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.5, marginTop: "4px" }}>{it.note}</div>
+            <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.5, marginTop: "4px" }}>{it.note}</div>
           </button>
         ))}
       </div>
@@ -1572,12 +1547,8 @@ function LifeSetupScreen({ draft, setDraft, onStart, onBack }: AnyRecord) {
   );
   return (
     <div style={S.shell}>
-      <button onClick={onBack} style={{ marginBottom: "10px", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-primary)", padding: "7px 10px", cursor: "pointer", fontSize: "10px", fontWeight: 650 }}>Back to Menu</button>
-      <div style={{ ...S.panel, padding: "16px", marginBottom: "12px", borderTop: "3px solid #EF9F27" }}>
-        <div style={{ fontSize: "10px", color: "#854F0B", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "5px" }}>Civilian Survival RPG</div>
-        <div style={{ fontSize: "22px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "5px" }}>Life During Chaos</div>
-        <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.65 }}>Create a civilian campaign profile with city, role, philosophy, cash, debt, income, family obligations, and crisis pressure.</div>
-      </div>
+      <button onClick={onBack} style={{ marginBottom: "10px", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-primary)", padding: "7px 10px", cursor: "pointer", fontSize: "12px", fontWeight: 650 }}>Back to Menu</button>
+      <header className="chapter"><p className="kicker">Civilian campaign</p><h1>Life During Chaos</h1><p>Choose your city, occupation and outlook.</p></header>
       <div style={{ ...S.panel, padding: "14px" }}>
         {optionGrid("Spawn Point", "spawn", LIFE_SPAWNS)}
         {optionGrid("Role", "role", LIFE_ROLES)}
@@ -1585,15 +1556,15 @@ function LifeSetupScreen({ draft, setDraft, onStart, onBack }: AnyRecord) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: "6px", marginBottom: "14px" }}>
         {[["Job Sector", preview.jobSector], ["Starting Cash", preview.startingCash], ["Debt", preview.debt], ["Monthly Income", preview.monthlyIncome], ["Family Obligation", preview.familyObligation]].map(([k, v]) => (
           <div key={k} style={{ background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", padding: "8px" }}>
-            <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{k}</div>
+            <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{k}</div>
             <div style={{ fontSize: "12px", color: "var(--color-text-primary)", fontWeight: 750, marginTop: "2px" }}>{v}</div>
           </div>
         ))}
       </div>
       <div style={{ marginBottom: "14px" }}>
-        <div style={{ fontSize: "10px", color: "#854F0B", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px", fontWeight: 700 }}>Campaign Length</div>
+        <div style={{ fontSize: "12px", color: "#854F0B", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px", fontWeight: 700 }}>Campaign Length</div>
         <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          {LIFE_LENGTHS.map(len => <button key={len} onClick={() => pick("length", len)} style={{ padding: "8px 13px", borderRadius: "var(--border-radius-md)", border: `1px solid ${draft.length === len ? "#EF9F27" : "var(--color-border-tertiary)"}`, background: draft.length === len ? "#fff7e8" : "var(--color-background-primary)", cursor: "pointer", fontSize: "11px", fontWeight: draft.length === len ? 750 : 500 }}>{len} days</button>)}
+          {LIFE_LENGTHS.map(len => <button aria-pressed={draft.length === len} key={len} onClick={() => pick("length", len)} style={{ padding: "8px 13px", borderRadius: "var(--border-radius-md)", border: `1px solid ${draft.length === len ? "#EF9F27" : "var(--color-border-tertiary)"}`, background: draft.length === len ? "#fff7e8" : "var(--color-background-primary)", cursor: "pointer", fontSize: "11px", fontWeight: draft.length === len ? 750 : 500 }}>{len} days</button>)}
         </div>
       </div>
         <button onClick={onStart} style={{ width: "100%", padding: "12px", border: "1px solid #EF9F27", borderRadius: "var(--border-radius-md)", background: "#854F0B", color: "#fffaf0", cursor: "pointer", fontWeight: 800, fontFamily: "var(--font-sans)", letterSpacing: "0.03em" }}>Start Life Mode</button>
@@ -1602,13 +1573,14 @@ function LifeSetupScreen({ draft, setDraft, onStart, onBack }: AnyRecord) {
   );
 }
 
-function LifeMetric({ label, value, limit = 100 }: AnyRecord) {
+function LifeMetric({ label, value, previous, limit = 100 }: AnyRecord) {
+  const change = previous == null ? 0 : value - previous;
   const color = lifeRiskHigh(label) ? (value > 70 ? "#A32D2D" : value > 45 ? "#BA7517" : "#1D9E75") : vC(value);
   return (
     <div style={{ ...S.card, padding: "7px 8px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "baseline" }}>
-        <div style={{ fontSize: "8px", textTransform: "uppercase", color: "var(--color-text-tertiary)", letterSpacing: "0.04em", lineHeight: 1.15 }}>{lifeLabel(label)}</div>
-        <div style={{ fontSize: "14px", fontWeight: 800, color }}>{value}</div>
+        <div style={{ fontSize: "10px", textTransform: "uppercase", color: "var(--color-text-tertiary)", letterSpacing: "0.04em", lineHeight: 1.15 }}>{lifeLabel(label)}</div>
+        <div style={{ fontSize: "14px", fontWeight: 800, color }}>{change !== 0 && <small className="metric-change" title="Change since your last decision">{change > 0 ? "+" : ""}{change}</small>}{value}</div>
       </div>
       <div style={{ height: "3px", background: "var(--color-border-tertiary)", borderRadius: "3px", marginTop: "5px", overflow: "hidden" }}><div style={{ width: `${Math.min(100, (value / limit) * 100)}%`, background: color, height: "3px", borderRadius: "3px" }} /></div>
     </div>
@@ -1624,39 +1596,29 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
     <div style={S.root}>
       {controls}
       <div style={{ ...S.shell, paddingTop: "10px", paddingBottom: "10px" }}>
-        <div style={{ ...S.panel, padding: "12px 14px", borderTop: "3px solid #EF9F27" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", alignItems: "flex-start", flexWrap: "wrap", marginBottom: "9px" }}>
-            <div>
-              <div style={{ fontSize: "12px", fontWeight: 800, color: "#854F0B", letterSpacing: "0.07em" }}>LIFE DURING CHAOS</div>
-              <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", marginTop: "2px" }}>{profile.spawn.name} · {profile.role.name} · {profile.philosophy.name}</div>
-            </div>
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--color-text-primary)" }}>Day {day}/{profile.length}</div>
-              <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)" }}>{progress}% survived</div>
-            </div>
-          </div>
-          <div style={{ height: "5px", borderRadius: "999px", background: "var(--color-border-tertiary)", overflow: "hidden" }}>
-            <div style={{ width: `${progress}%`, height: "5px", background: "#EF9F27", borderRadius: "999px" }} />
-          </div>
-        </div>
+        <header className="run-banner">
+          <p className="kicker">Life during chaos · Day {day} of {profile.length}</p>
+          <h1>{profile.spawn.name}</h1><p>{profile.role.name} · {profile.philosophy.name}</p>
+          <progress aria-label="Campaign progress" max={100} value={progress} />
+        </header>
       </div>
       <div style={{ ...S.shell, paddingTop: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: "10px" }}>
         <div>
           {resolvingProject ? (
             <div style={{ ...S.panel, padding: "14px", marginBottom: "8px", borderTop: "3px solid #1D9E75" }}>
-              <div style={{ fontSize: "9px", color: "#1D9E75", textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Project Ready</div>
+              <div style={{ fontSize: "11px", color: "#1D9E75", textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Project Ready</div>
               <div style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px" }}>{resolvingProjectDef?.title || resolvingProject.id}</div>
               <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.7, marginBottom: "10px" }}>The project has completed its work window. Resolve it before making the next daily choice.</div>
               <button onClick={() => onResolveProject(resolvingProject.instanceId)} style={{ width: "100%", padding: "10px", border: "1px solid #97C459", borderRadius: "var(--border-radius-md)", background: "#EAF3DE", color: "#3B6D11", cursor: "pointer", fontWeight: 800, fontFamily: "var(--font-sans)" }}>Resolve Project</button>
             </div>
           ) : (
             <>
-              <div style={{ ...S.panel, padding: "14px", marginBottom: "8px" }}>
-                <div style={{ fontSize: "9px", color: "#185FA5", textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Local Crisis Event</div>
-                <div style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px" }}>{event.local.t}</div>
+              <div key={day} className="decision" style={{ ...S.panel, padding: "14px", marginBottom: "8px" }}>
+                <div style={{ fontSize: "11px", color: "#185FA5", textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Local Crisis Event</div>
+                <div className="display-title" style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px" }}>{event.local.t}</div>
                 <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.7, marginBottom: "10px" }}>{event.local.d}</div>
                 <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "8px" }}>
-                  {Object.entries(event.crisis || {}).map(([k, v]) => <span key={k} style={{ fontSize: "8px", padding: "2px 6px", borderRadius: "999px", background: riskBg(Number(v)), color: riskC(Number(v)), border: "0.5px solid currentColor" }}>{CRISIS_META[k]?.label || k} {v}</span>)}
+                  {Object.entries(event.crisis || {}).map(([k, v]) => <span key={k} style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "999px", background: riskBg(Number(v)), color: riskC(Number(v)), border: "0.5px solid currentColor" }}>{CRISIS_META[k]?.label || k} {v}</span>)}
                 </div>
                 <div style={{ fontSize: "11px", color: "#854F0B", lineHeight: 1.6, background: "#fff7e8", border: "0.5px solid #EF9F27", borderRadius: "var(--border-radius-md)", padding: "8px 10px" }}><b>{event.role.t}:</b> {event.role.d}</div>
               </div>
@@ -1667,25 +1629,25 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
                     onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--color-border-tertiary)"; e.currentTarget.style.background = "var(--color-background-primary)"; }}
                   >
                     <Tag tag={c.tag} /><span style={{ marginLeft: "8px" }}>{c.l}</span>
-                    <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", marginTop: "4px" }}>{[lifePreview(c), c.impact && (impactText(c.impact) || "Regional relief at capacity")].filter(Boolean).join(" · ")}</div>
+                    <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", marginTop: "4px" }}>{[lifePreview(c), c.impact && (impactText(c.impact) || "Regional relief at capacity")].filter(Boolean).join(" · ")}</div>
                   </button>
                 ))}
               </div>
             </>
           )}
-          <button onClick={onBack} style={{ marginTop: "10px", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-secondary)", padding: "8px 11px", cursor: "pointer", fontSize: "10px", fontWeight: 650 }}>End Run and Return to Menu</button>
+          <button onClick={onBack} style={{ marginTop: "10px", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-secondary)", padding: "8px 11px", cursor: "pointer", fontSize: "12px", fontWeight: 650 }}>End Run and Return to Menu</button>
         </div>
         <div style={{ ...S.panel, padding: "11px", maxHeight: "420px", overflow: "auto" }}>
-          <div style={{ fontSize: "10px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Event Log</div>
-          {log.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No life decisions recorded yet. Recovery choices, trade-offs, market pressure, and survival notes will appear here.</div> : log.slice().reverse().map((l, i) => <div key={i} style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.55, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "6px 0" }}>{l}</div>)}
+          <div style={{ fontSize: "12px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Event Log</div>
+          {log.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No life decisions recorded yet. Recovery choices, trade-offs, market pressure, and survival notes will appear here.</div> : log.slice().reverse().map((l, i) => <div key={i} style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.55, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "6px 0" }}>{l}</div>)}
         </div>
       </div>
       <div style={{ ...S.shell, paddingTop: 0, paddingBottom: "10px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "10px" }}>
           <div style={{ ...S.panel, padding: "10px" }}>
-            <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Personal Stats</div>
+            <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Personal Stats</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(118px,1fr))", gap: "5px" }}>
-              {Object.entries(stats as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} limit={lifeStatMax(k)} />)}
+              {Object.entries(stats as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} previous={event.previousStats?.[k]} limit={lifeStatMax(k)} />)}
             </div>
             {projects && <div style={{ marginTop: "10px" }}><LifeProjectsPanel ops={projects} onStart={onStartProject} onAbandon={onAbandonProject} /></div>}
           </div>
@@ -1693,7 +1655,7 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
             <h3>Regional relief</h3>
             <p>{impactText(event.impact) || "Local groups are looking for help."}</p>
             <p>Helping a local group eases the listed pressure on later days. Together, local groups can lower each pressure by up to 15 points.</p>
-            <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Market Ticker</div>
+            <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Market Ticker</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(86px,1fr))", gap: "5px" }}>
               {Object.entries(markets as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} limit={220} />)}
             </div>
@@ -1706,18 +1668,18 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
 
 function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, onWar, onMenu }: AnyRecord) {
   return (
-    <div style={{ ...S.root, padding: "22px 14px", textAlign: "center" }}>
+    <div className="ending" style={{ ...S.root, padding: "22px 14px", textAlign: "center" }}>
       {controls}
       <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", letterSpacing: "0.08em", marginBottom: "12px" }}>LIFE DURING CHAOS · {profile.spawn.name}</div>
-      <div style={{ fontSize: "20px", fontWeight: 600, color: "#854F0B", marginBottom: "4px" }}>{ending.title}</div>
+      <div className="display-title" style={{ fontSize: "20px", fontWeight: 600, color: "#854F0B", marginBottom: "4px" }}>{ending.title}</div>
       <div style={{ display: "inline-block", padding: "3px 18px", border: "1.5px solid #EF9F27", borderRadius: "18px", background: "#FAEEDA", color: "#854F0B", fontWeight: 600, marginBottom: "12px" }}>{ending.grade}</div>
       <div style={{ maxWidth: "520px", margin: "0 auto 14px", fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.75 }}>{ending.body}</div>
       <p>{impactText(ending.context?.impact) || "No regional relief recorded."}</p>
       <div style={{ maxWidth: "520px", margin: "0 auto 14px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: "6px", textAlign: "left" }}>
         {[["Role Note", profile.role.note], ["City Note", profile.spawn.note], ["Philosophy", profile.philosophy.note]].map(([k, v]) => (
           <div key={k} style={{ ...S.card, padding: "8px" }}>
-            <div style={{ fontSize: "8px", color: "#854F0B", textTransform: "uppercase", fontWeight: 800 }}>{k}</div>
-            <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.45, marginTop: "3px" }}>{v}</div>
+            <div style={{ fontSize: "10px", color: "#854F0B", textTransform: "uppercase", fontWeight: 800 }}>{k}</div>
+            <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.45, marginTop: "3px" }}>{v}</div>
           </div>
         ))}
       </div>
@@ -1737,15 +1699,20 @@ function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, on
 }
 
 function ManualOverlay({ onClose }: AnyRecord) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(25,25,23,0.36)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
-      <div style={{ width: "min(520px, 100%)", background: "var(--color-background-primary)", border: "1px solid var(--color-border-primary)", borderRadius: "var(--border-radius-lg)", padding: "16px", boxShadow: "0 18px 60px rgba(0,0,0,0.22)" }}>
+    <dialog ref={ref} aria-label="Manual" className="manual-dialog" onCancel={onClose}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", marginBottom: "10px" }}>
           <div style={{ fontSize: "15px", fontWeight: 600, color: "var(--color-text-primary)" }}>Manual / Help</div>
           <button onClick={onClose} style={{ border: "1px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-secondary)", cursor: "pointer", padding: "5px 9px", fontSize: "11px", fontFamily: "var(--font-sans)" }}>Close</button>
         </div>
         <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.7 }}>
-          <p style={{ margin: "0 0 8px" }}><b>War Room:</b> each turn is a crisis day inside a six-act arc. Choose a faction, read the crisis card, and pick one response. Decisions move public stats, global crisis stats, faction pressure stats, the timeline, and the ending.</p>
+          <p style={{ margin: "0 0 8px" }}><b>War Room:</b> choose a 60-day campaign or a 120-day campaign with five decisions per act. Choose a faction, read the crisis card, and pick one response. Decisions move public stats, global crisis stats, faction pressure stats, the timeline, and the ending.</p>
           <p style={{ margin: "0 0 8px" }}><b>Global crisis stats:</b> stability, escalation, finance, oil, food, semiconductors, cyber, refugees, media panic, alliances, trust, weariness, humanitarian damage, and nuclear risk shape follow-up events.</p>
           <p style={{ margin: "0 0 8px" }}><b>Faction pressure stats:</b> each faction has its own internal stress model: caucuses, allies, Politburo, PLA, EU council unity, P5 consensus, oligarchs, coup risk, Malacca control, and more.</p>
           <p style={{ margin: "0 0 8px" }}><b>Fleet command points:</b> fleets can receive limited orders per day. Each fleet can only be ordered once per day, and command points reset after advancing the turn.</p>
@@ -1754,18 +1721,17 @@ function ManualOverlay({ onClose }: AnyRecord) {
           <p style={{ margin: "0 0 8px" }}><b>Endings:</b> final outcomes explain your stats, decision mix, crisis chains, fleet condition, recovery strategy, and role or faction-specific pressure.</p>
           <p style={{ margin: 0 }}><b>Save and export:</b> saves live only in this browser through localStorage. Export creates a readable text summary for sharing or archiving.</p>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }
 
 function ManualButton({ onClick }: AnyRecord) {
   return (
-    <button onClick={onClick} style={{ position: "fixed", top: "8px", right: "8px", zIndex: 30, border: "1px solid var(--color-border-primary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-primary)", cursor: "pointer", padding: "6px 10px", fontSize: "11px", fontWeight: 600, color: "var(--color-text-primary)", fontFamily: "var(--font-sans)", boxShadow: "0 4px 16px rgba(0,0,0,0.08)" }}>Manual</button>
+    <button className="manual-toggle" onClick={onClick} style={{ position: "fixed", bottom: "12px", right: "12px", zIndex: 30, border: "1px solid var(--color-border-primary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-primary)", cursor: "pointer", padding: "6px 10px", fontSize: "11px", fontWeight: 600, color: "var(--color-text-primary)", fontFamily: "var(--font-sans)", boxShadow: "0 4px 16px rgba(0,0,0,0.08)" }}>Manual</button>
   );
 }
 
-function EndingScreen({ F, ending, stats, controls, onRestart }: AnyRecord) {
+function EndingScreen({ day, F, ending, stats, controls, onRestart }: AnyRecord) {
   if (!ending) return null;
   const gradeColor = { "A+": "#1D9E75", "A": "#1D9E75", "A-": "#3B6D11", "B+": "#639922", "B": "#639922", "B-": "#BA7517", "C+": "#BA7517", "C": "#BA7517", "C-": "#854F0B", "D": "#E24B4A", "F": "#A32D2D" }[ending.grade] || "#888";
   const gradeBg = { "A+": "#EAF3DE", "A": "#EAF3DE", "A-": "#EAF3DE", "B+": "#EAF3DE", "B": "#EAF3DE", "B-": "#FAEEDA", "C+": "#FAEEDA", "C": "#FAEEDA", "C-": "#FAEEDA", "D": "#FCEBEB", "F": "#FCEBEB" }[ending.grade] || "#f5f5f5";
@@ -1775,33 +1741,33 @@ function EndingScreen({ F, ending, stats, controls, onRestart }: AnyRecord) {
   const chains = (ctx.chains || []).slice(-4).reverse();
   const fleet = fleetSummary(ctx.fleets || []);
   return (
-    <div style={{ padding: "20px 14px", textAlign: "center" }}>
+    <div className="ending" style={{ padding: "20px 14px", textAlign: "center" }}>
       {controls}
-      <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", marginBottom: "16px", letterSpacing: "0.08em" }}>STRAIT PROTOCOL: 2030 · DAY {WAR_CAMPAIGN_DAYS}</div>
+      <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", marginBottom: "16px", letterSpacing: "0.08em" }}>STRAIT PROTOCOL: 2030 · DAY {day}</div>
       <div style={{ fontSize: "28px", marginBottom: "8px" }}>{F.flag}</div>
-      <div style={{ fontSize: "18px", fontWeight: 500, color: gradeColor, marginBottom: "4px" }}>{ending.title}</div>
+      <div className="display-title" style={{ fontSize: "18px", fontWeight: 500, color: gradeColor, marginBottom: "4px" }}>{ending.title}</div>
       <div style={{ display: "inline-block", padding: "3px 18px", borderRadius: "20px", border: `1.5px solid ${gradeColor}`, fontSize: "16px", fontWeight: 500, color: gradeColor, background: gradeBg, marginBottom: "14px" }}>{ending.grade}</div>
       <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.8, marginBottom: "16px", maxWidth: "440px", margin: "0 auto 16px" }}>{ending.body}</div>
       {(counts.length > 0 || turns.length > 0) && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: "8px", maxWidth: "620px", margin: "0 auto 16px", textAlign: "left" }}>
           <div style={{ ...S.card, padding: "10px" }}>
-            <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Decision Doctrine</div>
-            {counts.map(([k, v]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}><span>{k}</span><b>{v as number}</b></div>)}
+            <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Decision Doctrine</div>
+            {counts.map(([k, v]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}><span>{k}</span><b>{v as number}</b></div>)}
           </div>
           <div style={{ ...S.card, padding: "10px" }}>
-            <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Defining Turns</div>
-            {turns.map((t, i) => <div key={i} style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>D{t.day}: {t.title} · {t.body}</div>)}
+            <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Defining Turns</div>
+            {turns.map((t, i) => <div key={i} style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>D{t.day}: {t.title} · {t.body}</div>)}
           </div>
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: "8px", maxWidth: "620px", margin: "0 auto 16px", textAlign: "left" }}>
         <div style={{ ...S.card, padding: "10px" }}>
-          <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Crisis Chains</div>
-          {chains.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)" }}>No major crisis chains dominated this run.</div> : chains.map((c, i) => <div key={i} style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>D{c.day}: {c.t}</div>)}
+          <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Crisis Chains</div>
+          {chains.length === 0 ? <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)" }}>No major crisis chains dominated this run.</div> : chains.map((c, i) => <div key={i} style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.45, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "4px 0" }}>D{c.day}: {c.t}</div>)}
         </div>
         <div style={{ ...S.card, padding: "10px" }}>
-          <div style={{ fontSize: "9px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Fleet Outcome</div>
-          <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.55 }}>Sea control {fleet.seaControl}. Readiness {fleet.readiness}. Supply {fleet.supply}. Fuel {fleet.fuel}. Threat {fleet.threat}.</div>
+          <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>Fleet Outcome</div>
+          <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.55 }}>Sea control {fleet.seaControl}. Readiness {fleet.readiness}. Supply {fleet.supply}. Fuel {fleet.fuel}. Threat {fleet.threat}.</div>
         </div>
       </div>
       <div style={{ maxWidth: "620px", margin: "0 auto 16px" }}>
@@ -1810,7 +1776,7 @@ function EndingScreen({ F, ending, stats, controls, onRestart }: AnyRecord) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(6,1fr)", gap: "4px", maxWidth: "460px", margin: "0 auto 18px" }}>
         {Object.entries(stats as StatMap).map(([k, v]) => (
           <div key={k} style={{ background: "var(--color-background-secondary)", borderRadius: "6px", padding: "4px 4px", textAlign: "center", border: `0.5px solid ${vBg(v)}` }}>
-            <div style={{ fontSize: "8px", color: "var(--color-text-tertiary)", textTransform: "uppercase" }}>{k}</div>
+            <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", textTransform: "uppercase" }}>{k}</div>
             <div style={{ fontSize: "13px", fontWeight: 500, color: vC(v), marginTop: "1px" }}>{v}</div>
           </div>
         ))}
@@ -1825,6 +1791,7 @@ function EndingScreen({ F, ending, stats, controls, onRestart }: AnyRecord) {
 // ─── MAIN APP ─────────────────────────────────────────────────────────────────
 export default function App() {
   const [screen, setScreen] = useState("menu");
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   const [fid, setFid] = useState<string | null>(null);
   const [stats, setStats] = useState<StatMap>({});
   const [queue, setQueue] = useState<any[]>([]);
@@ -1855,6 +1822,7 @@ export default function App() {
   const [usedChainEvents, setUsedChainEvents] = useState<Set<string>>(new Set());
   const [chainHistory, setChainHistory] = useState<any[]>([]);
   const [warOps, setWarOps] = useState<OpsState>(() => createInitialOpsState("war"));
+  const warLength = warOps.campaignLength;
   const [lifeDraft, setLifeDraft] = useState<any>({ spawn: "singapore", role: "nurse", philosophy: "protector", length: 30 });
   const [lifeProfile, setLifeProfile] = useState<any>(null);
   const [lifeStats, setLifeStats] = useState<StatMap>({});
@@ -1870,10 +1838,10 @@ export default function App() {
 
   const F = fid ? FACTIONS[fid] : null;
 
-  const startGame = useCallback((f, impact: StatMap = {}) => {
+  const startGame = useCallback((f, impact: StatMap = {}, length = WAR_CAMPAIGN_DAYS) => {
     const opening = applyCrisis(DEFAULT_CRISIS, impact);
     const legacy = impactText(impact);
-    const q = buildQ(f);
+    const q = buildQ(f, length);
     const initialStats = factionInitialStats(f, { ...FACTIONS[f].startStats });
     const initialFleets = normalizeFleets(f, FACTIONS[f].fleets);
     setFid(f); setStats(initialStats); setQueue(q); setQi(0);
@@ -1888,7 +1856,7 @@ export default function App() {
     setFleetOrdersToday({});
     setUsedChainEvents(new Set());
     setChainHistory([]);
-    setWarOps(warOpsContext(createInitialOpsState("war"), { day: 1, act: 1, fid: f, stats: initialStats, crisis: opening, fleets: initialFleets, chainHistory: [] }));
+    setWarOps(warOpsContext(createInitialOpsState("war"), { day: 1, act: 1, length, fid: f, stats: initialStats, crisis: opening, fleets: initialFleets, chainHistory: [] }));
     setScreen("game");
   }, []);
 
@@ -1919,6 +1887,7 @@ export default function App() {
       screen, fid, stats, queue, qi, day, act, turn, phase, chosen, sudden, usedSudden: saveSet(usedSudden), strikes, ending,
       oil, recession, nukeAlert, taiwanFuel, crisis, warLog, timeline, decisionCounts, usedFactionEvents: saveSet(usedFactionEvents),
       fleetAssets, usedFleetEvents: saveSet(usedFleetEvents), fleetCommandPoints, fleetOrdersToday, usedChainEvents: saveSet(usedChainEvents), chainHistory,
+      warLength,
       warOps: isWar ? serializeOpsStateForSave(syncedWarOps) : undefined,
       lifeOps: isLife ? serializeOpsStateForSave(syncedLifeOps) : undefined,
       opsRngState: isWar || isLife ? getRngState() : undefined,
@@ -1940,7 +1909,7 @@ export default function App() {
       setWarLog(p.warLog || []); setTimeline(p.timeline || []); setDecisionCounts(p.decisionCounts || emptyDecisionCounts()); setUsedFactionEvents(restoreSet(p.usedFactionEvents));
       setFleetAssets(p.fleetAssets || []); setUsedFleetEvents(restoreSet(p.usedFleetEvents)); setFleetCommandPoints(p.fleetCommandPoints ?? FLEET_COMMAND_POINTS_PER_DAY); setFleetOrdersToday(p.fleetOrdersToday || {});
       setUsedChainEvents(restoreSet(p.usedChainEvents)); setChainHistory(p.chainHistory || []);
-      setWarOps(restoreOpsStateFromSave({ ...(p.warOps || {}), day: p.day || 1, act: p.act || 1, factionId: p.fid || null, stats: p.stats || {}, crisis: p.crisis || { ...DEFAULT_CRISIS }, fleets: p.fleetAssets || [], chainHistory: p.chainHistory || [] }, "war"));
+      setWarOps(restoreOpsStateFromSave({ ...(p.warOps || {}), campaignLength: p.warLength === 120 ? 120 : WAR_CAMPAIGN_DAYS, day: p.day || 1, act: p.act || 1, factionId: p.fid || null, stats: p.stats || {}, crisis: p.crisis || { ...DEFAULT_CRISIS }, fleets: p.fleetAssets || [], chainHistory: p.chainHistory || [] }, "war"));
       setLifeDraft(p.lifeDraft || lifeDraft); setLifeProfile(p.lifeProfile || null); setLifeStats(p.lifeStats || {}); setLifeMarkets(p.lifeMarkets || {}); setLifeDay(p.lifeDay || 1); setLifeEvent(p.lifeEvent || null); setLifeLog(p.lifeLog || []); setLifeStrategyCounts(p.lifeStrategyCounts || {}); setLifeEnding(p.lifeEnding || null);
       setLifeOps(restoreOpsStateFromSave({ ...(p.lifeOps || {}), day: p.lifeDay || 1, campaignLength: p.lifeProfile?.length || p.lifeDraft?.length || 30, roleId: p.lifeProfile?.role?.id || null, cityId: p.lifeProfile?.spawn?.id || null, philosophyId: p.lifeProfile?.philosophy?.id || null, stats: p.lifeStats || {}, markets: p.lifeMarkets || {}, lifeEventTags: lifeEventTags(p.lifeEvent), cityEventTags: cityEventTags(p.lifeEvent) }, "life"));
       setScreen(p.screen === "lifeSetup" ? "lifeSetup" : p.mode === "life" ? (p.screen === "lifeEnding" ? "lifeEnding" : "lifeGame") : p.screen === "ending" ? "ending" : "game");
@@ -1963,12 +1932,12 @@ export default function App() {
   }, [screen, fid, stats, crisis, day, act, turn, phase, decisionCounts, fleetAssets, fleetCommandPoints, chainHistory, timeline, warLog, warOps, lifeOps, lifeProfile, lifeStats, lifeMarkets, lifeDay, lifeEvent, lifeLog, lifeStrategyCounts, lifeEnding]);
 
   const restartActive = useCallback(() => {
-    if ((screen === "game" || screen === "ending") && fid) { startGame(fid); setSaveMessage("War Room campaign restarted."); return; }
+    if ((screen === "game" || screen === "ending") && fid) { startGame(fid, {}, warLength); setSaveMessage("War Room campaign restarted."); return; }
     if ((screen === "lifeGame" || screen === "lifeEnding") && lifeProfile) {
       const firstEvent = buildLifeEvent(1, lifeProfile, lifeProfile.stats);
       setLifeStats(lifeProfile.stats); setLifeMarkets(lifeProfile.markets); setLifeDay(1); setLifeEvent(firstEvent); setLifeLog([]); setLifeStrategyCounts({}); setLifeEnding(null); setLifeOps(lifeOpsContext(createInitialOpsState("life"), { day: 1, profile: lifeProfile, stats: lifeProfile.stats, markets: lifeProfile.markets, event: firstEvent })); setScreen("lifeGame"); setSaveMessage("Life campaign restarted.");
     }
-  }, [screen, fid, startGame, lifeProfile]);
+  }, [screen, fid, startGame, lifeProfile, warLength]);
 
   const handleStartWarOp = useCallback((opId: string) => {
     const synced = warOpsContext(warOps, { day, act, fid, stats, crisis, fleets: fleetAssets, chainHistory });
@@ -2055,8 +2024,8 @@ export default function App() {
     const pressureDelta = factionPressureImpact(fid, c, nextCrisis);
     let ns = apE(apE(stats, c.e), pressureDelta);
     const nt = turn + 1;
-    const nd = Math.min(day + rnd(2, 4), WAR_CAMPAIGN_DAYS);
-    const na = Math.min(Math.ceil(nt / 7), 6);
+    const nd = Math.min(day + (warLength === 120 ? 4 : rnd(2, 4)), warLength);
+    const na = warLength === 120 ? Math.min(6, 1 + Math.floor(nt / 5)) : Math.min(Math.ceil(nt / 7), 6);
     const elapsedDays = nd - day;
     const tickedOps = tickOps(warOpsContext(warOps, { day, act, fid, stats: ns, crisis: nextCrisis, fleets: fleetAssets, chainHistory }), elapsedDays, opsRng);
     ns = tickedOps.stats;
@@ -2162,7 +2131,7 @@ export default function App() {
       setSudden(fleetEvent);
     }
     const ni = qi + 1;
-    if (turn >= 42 || day >= WAR_CAMPAIGN_DAYS || ni >= queue.length) {
+    if (turn >= 42 || day >= warLength || ni >= queue.length) {
       const finalOps = finalizeOpsForCampaignEndSave(syncedOps, opsRng);
       const finalStats = finalOps.stats;
       const finalCrisis = finalOps.crisis;
@@ -2191,7 +2160,7 @@ export default function App() {
       setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps, impact: resolved.impact })); setScreen("lifeEnding"); return;
     }
     const nd = lifeDay + 1;
-    const nextEvent = buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact);
+    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact), previousStats: lifeStats };
     setLifeStats(nextStats); setLifeMarkets(nextMarkets); setLifeLog(nextLog);
     setLifeDay(nd); setLifeEvent(nextEvent); setLifeOps(lifeOpsContext(tickedOps, { day: nd, profile: lifeProfile, stats: nextStats, markets: nextMarkets, event: nextEvent }));
   }, [lifeProfile, lifeEvent, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps]);
@@ -2202,8 +2171,8 @@ export default function App() {
   if (screen === "lifeSetup") return <LifeSetupScreen draft={lifeDraft} setDraft={setLifeDraft} onStart={startLife} onBack={() => setScreen("menu")} />;
   if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
   if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onWar={() => setScreen("lifeFaction")} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
-  if (screen === "faction" || screen === "lifeFaction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onPick={f => startGame(f, screen === "lifeFaction" ? lifeEnding?.context?.impact : {})} /></div>;
-  if (screen === "ending") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<EndingScreen F={F} ending={ending} stats={stats} controls={activeControls} onRestart={() => setScreen("faction")} /></div>;
+  if (screen === "faction" || screen === "lifeFaction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onPick={(f, days) => startGame(f, screen === "lifeFaction" ? lifeEnding?.context?.impact : {}, days)} /></div>;
+  if (screen === "ending") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<EndingScreen day={day} F={F} ending={ending} stats={stats} controls={activeControls} onRestart={() => setScreen("faction")} /></div>;
   if (!F) return null;
 
   const sc = queue[qi];
@@ -2221,18 +2190,18 @@ export default function App() {
       {manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}
       {activeControls}
       {/* Header */}
-      <div style={{ background: "rgba(255,255,255,0.84)", borderBottom: "0.5px solid var(--color-border-tertiary)", padding: "8px 14px", boxShadow: "0 6px 20px rgba(20,35,45,0.05)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "6px" }}>
+      <header className="run-banner war-banner">
+        <div className="banner-row">
           <div>
-            <div style={{ fontSize: "12px", fontWeight: 500, letterSpacing: "0.08em", color: F.color }}>STRAIT PROTOCOL: 2030</div>
-            <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", marginTop: "1px" }}>{F.flag} {F.sub} · {ACTS[act]} · Day {day}/{WAR_CAMPAIGN_DAYS} · Turn {turn + 1}</div>
+            <p className="kicker">War Room · Day {day} of {warLength}</p>
+            <h1>{F.name}</h1><p>{F.sub} · {ACTS[act]}</p>
           </div>
           <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-            {strikes > 0 && <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "10px", background: "#FCEBEB", color: "#A32D2D", border: "0.5px solid #F09595", fontWeight: 500 }}>⚡{strikes} strike{strikes !== 1 ? "s" : ""}</span>}
-            <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "10px", background: "#EEEDFE", color: nukeColors[nukeAlert - 1], border: "0.5px solid #AFA9EC", fontWeight: 500 }}>☢️ {nukeAlert}/5</span>
-            <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "10px", background: vBg(taiwanFuel), color: vC(taiwanFuel), border: "0.5px solid currentColor", fontWeight: 500 }}>🇹🇼 {taiwanFuel}%</span>
-            <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "10px", background: recession > 50 ? "#FCEBEB" : recession > 30 ? "#FAEEDA" : "#EAF3DE", color: recession > 50 ? "#A32D2D" : recession > 30 ? "#854F0B" : "#3B6D11", border: "0.5px solid currentColor", fontWeight: 500 }}>📉 {recession}%</span>
-            <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "10px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27", fontWeight: 500 }}>🛢️ ${oil}</span>
+            {strikes > 0 && <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FCEBEB", color: "#A32D2D", border: "0.5px solid #F09595", fontWeight: 500 }}>⚡{strikes} strike{strikes !== 1 ? "s" : ""}</span>}
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#EEEDFE", color: nukeColors[nukeAlert - 1], border: "0.5px solid #AFA9EC", fontWeight: 500 }}>☢️ {nukeAlert}/5</span>
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: vBg(taiwanFuel), color: vC(taiwanFuel), border: "0.5px solid currentColor", fontWeight: 500 }}>🇹🇼 {taiwanFuel}%</span>
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: recession > 50 ? "#FCEBEB" : recession > 30 ? "#FAEEDA" : "#EAF3DE", color: recession > 50 ? "#A32D2D" : recession > 30 ? "#854F0B" : "#3B6D11", border: "0.5px solid currentColor", fontWeight: 500 }}>📉 {recession}%</span>
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27", fontWeight: 500 }}>🛢️ ${oil}</span>
           </div>
         </div>
         <div style={{ display: "flex", gap: "2px" }}>
@@ -2240,57 +2209,13 @@ export default function App() {
             <div key={a} style={{ flex: 1, height: "4px", borderRadius: "2px", background: a < act ? "#1D9E75" : a === act ? F.color : "var(--color-border-tertiary)", transition: "all 0.3s" }} />
           ))}
         </div>
-      </div>
+      </header>
 
-      <StrategicDashboard F={F} fid={fid} stats={stats} crisis={crisis} counts={decisionCounts} />
-      <ActProgress act={act} day={day} F={F} />
-
-      {/* Primary stats */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: "5px", padding: "8px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", maxWidth: "1120px", margin: "0 auto" }}>
-        {Object.entries(stats).slice(0, 6).map(([k, v]) => <StatBar key={k} label={k} value={v} />)}
-      </div>
-
-      {/* Secondary stats */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", padding: "4px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
-        {Object.entries(stats).slice(6).filter(([k]) => !factionPressureKeys(fid).includes(k)).map(([k, v]) => (
-          <span key={k} style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "10px", background: "var(--color-background-primary)", border: `0.5px solid ${vBg(v)}` }}>
-            <span style={{ fontWeight: 500, color: vC(v) }}>{v}</span>
-            <span style={{ color: "var(--color-text-secondary)" }}> {k}</span>
-          </span>
-        ))}
-      </div>
-
-      {/* Global crisis state */}
-      <div style={{ padding: "9px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(244,247,248,0.82)" }}>
-        <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
-          <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Global Crisis Board</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(132px,1fr))", gap: "5px" }}>
-            {Object.entries(CRISIS_META).map(([id]) => <CrisisTile key={id} id={id} value={crisis[id]} />)}
-          </div>
-        </div>
-      </div>
-
-      {/* Fleet status */}
-      <div style={{ padding: "9px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(255,255,255,0.5)" }}>
-        <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
-        <div style={{ fontSize: "9px", fontWeight: 500, color: "var(--color-text-secondary)", marginBottom: "5px", textTransform: "uppercase", letterSpacing: "0.05em" }}>⚓ Fleet Status · Transit ETA · Supply Days</div>
-        <div style={{ fontSize: "9px", fontWeight: 800, color: fleetCommandPoints > 0 ? "#185FA5" : "#A32D2D", background: fleetCommandPoints > 0 ? "#E6F1FB" : "#FCEBEB", border: `0.5px solid ${fleetCommandPoints > 0 ? "#85B7EB" : "#F09595"}`, borderRadius: "999px", padding: "3px 8px", display: "inline-block", marginBottom: "6px" }}>Fleet Command Points: {fleetCommandPoints}/{FLEET_COMMAND_POINTS_PER_DAY}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: "5px", marginBottom: "6px" }}>
-          <PressureMetric id="seaControl" value={fleetOps.seaControl} meta={{ label: "Sea Control" }} />
-          <PressureMetric id="fleetReadiness" value={fleetOps.readiness} meta={{ label: "Fleet Readiness" }} />
-          <PressureMetric id="fleetSupply" value={fleetOps.supply} meta={{ label: "Supply Depth" }} />
-          <PressureMetric id="fleetThreat" value={fleetOps.threat} meta={{ label: "Fleet Threat", riskHigh: true }} />
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(270px,1fr))", gap: "5px" }}>
-          {fleetAssets.map((fl, i) => <FleetOpsCard key={fl.id || i} fl={fl} commandPoints={fleetCommandPoints} orderedToday={!!fleetOrdersToday[fl.id || `${fid}-${i}`]} onAction={(a) => handleFleetAction(i, a)} />)}
-        </div>
-        </div>
-      </div>
-
+      <ActProgress warLength={warLength} act={act} day={day} F={F} />
       {/* Act bar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 14px", background: "var(--color-background-secondary)", borderBottom: "0.5px solid var(--color-border-tertiary)", maxWidth: "1120px", margin: "0 auto" }}>
-        <span style={{ fontSize: "10px", fontWeight: 500, color: "var(--color-text-primary)" }}>Act {act}: {ACTS[act]}</span>
-        <span style={{ fontSize: "9px", color: "var(--color-text-tertiary)" }}>Day {day} of {WAR_CAMPAIGN_DAYS} · Turn {turn + 1}</span>
+        <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-text-primary)" }}>Act {act}: {ACTS[act]}</span>
+        <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>Day {day} of {warLength} · Turn {turn + 1}</span>
       </div>
 
       {/* Main content */}
@@ -2298,12 +2223,12 @@ export default function App() {
         <div>
         {phase === "opResolve" && resolvingOp && (
           <div style={{ ...S.panel, padding: "14px" }}>
-            <div style={{ fontSize: "9px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Operation Resolution</div>
+            <div style={{ fontSize: "11px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Operation Resolution</div>
             <div style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px", lineHeight: 1.35 }}>{opTitle(resolvingOp.id)}</div>
             <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.65, marginBottom: "10px" }}>This operation has completed its timeline and must resolve before the next crisis card.</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginBottom: "10px" }}>
-              <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "999px", background: "#E6F1FB", color: "#185FA5", border: "0.5px solid #85B7EB" }}>{resolvingOp.progress}/{resolvingOp.duration} days</span>
-              <span style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "999px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27" }}>risk penalty {resolvingOp.riskPenalty}</span>
+              <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "999px", background: "#E6F1FB", color: "#185FA5", border: "0.5px solid #85B7EB" }}>{resolvingOp.progress}/{resolvingOp.duration} days</span>
+              <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "999px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27" }}>risk penalty {resolvingOp.riskPenalty}</span>
             </div>
             <button onClick={handleResolveWarOp}
               style={{ width: "100%", padding: "10px", border: `1px solid ${F.bd}`, borderRadius: "var(--border-radius-md)", cursor: "pointer", background: "var(--color-background-primary)", fontSize: "11px", fontWeight: 500, color: F.color, letterSpacing: "0.04em", fontFamily: "var(--font-sans)" }}>
@@ -2312,12 +2237,12 @@ export default function App() {
           </div>
         )}
         {phase === "choose" && (
-          <div style={{ ...S.panel, padding: "14px" }}>
-            <div style={{ fontSize: "9px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Active Crisis Card</div>
-            <div style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px", lineHeight: 1.35 }}>{sc.t}</div>
+          <div className="decision" key={qi} style={{ ...S.panel, padding: "14px" }}>
+            <div style={{ fontSize: "11px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Active Crisis Card</div>
+            <div className="display-title" style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px", lineHeight: 1.35 }}>{sc.t}</div>
             <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.75, marginBottom: "10px" }}>{sc.b}</div>
             {sc.i && (
-              <div style={{ background: "var(--color-background-secondary)", borderLeft: `3px solid ${F.color}`, borderRadius: "0 var(--border-radius-md) var(--border-radius-md) 0", padding: "7px 11px", marginBottom: "12px", fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
+              <div style={{ background: "var(--color-background-secondary)", borderLeft: `3px solid ${F.color}`, borderRadius: "0 var(--border-radius-md) var(--border-radius-md) 0", padding: "7px 11px", marginBottom: "12px", fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
                 🔍 {sc.i}
               </div>
             )}
@@ -2331,7 +2256,7 @@ export default function App() {
                   <Tag tag={c.tag} strike={c.strike} />
                   <span style={{ display: "grid", gap: "3px" }}>
                     <span>{c.l}</span>
-                    <span style={{ fontSize: "9px", color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>{previewFor(c)}</span>
+                    <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>{previewFor(c)}</span>
                   </span>
                 </button>
               ))}
@@ -2340,18 +2265,18 @@ export default function App() {
         )}
 
         {phase === "result" && chosen && (
-          <div style={{ ...S.panel, padding: "14px" }}>
-            <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", marginBottom: "6px" }}>{chosen.sc.t}</div>
+          <div className="decision" style={{ ...S.panel, padding: "14px" }}>
+            <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", marginBottom: "6px" }}>{chosen.sc.t}</div>
             <div style={{ borderLeft: `3px solid ${chosen.c.type === "good" ? "#1D9E75" : chosen.c.type === "bad" ? "#E24B4A" : "#BA7517"}`, background: "var(--color-background-secondary)", borderRadius: "0 var(--border-radius-md) var(--border-radius-md) 0", padding: "11px 13px", marginBottom: "8px" }}>
               <div style={{ fontSize: "11px", fontWeight: 500, marginBottom: "5px", display: "flex", alignItems: "flex-start", gap: "6px", flexWrap: "wrap" }}>
                 <Tag tag={chosen.c.tag} />
                 <span style={{ color: "var(--color-text-primary)" }}>{chosen.c.l}</span>
               </div>
               <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.7, marginBottom: "8px" }}>{chosen.c.o}</div>
-              <div style={{ fontSize: "10px", color: F.color, lineHeight: 1.55, marginBottom: "8px", background: F.bg, border: `0.5px solid ${F.bd}`, borderRadius: "var(--border-radius-md)", padding: "7px 9px" }}><b>Why this happened:</b> {whyWarChoice(chosen, crisis)}</div>
+              <div style={{ fontSize: "12px", color: F.color, lineHeight: 1.55, marginBottom: "8px", background: F.bg, border: `0.5px solid ${F.bd}`, borderRadius: "var(--border-radius-md)", padding: "7px 9px" }}><b>Why this happened:</b> {whyWarChoice(chosen, crisis)}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>
                 {Object.entries(chosen.c.e as StatMap).map(([k, v]) => v !== 0 ? (
-                  <span key={k} style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "6px", background: v > 0 ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${v > 0 ? "#97C459" : "#F09595"}`, color: v > 0 ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
+                  <span key={k} style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "6px", background: v > 0 ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${v > 0 ? "#97C459" : "#F09595"}`, color: v > 0 ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
                     {v > 0 ? "+" : ""}{v} {k}
                   </span>
                 ) : null)}
@@ -2360,7 +2285,7 @@ export default function App() {
                   const n = Number(v);
                   const goodMove = meta.riskHigh ? n < 0 : n > 0;
                   return n !== 0 ? (
-                    <span key={k} style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "6px", background: goodMove ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${goodMove ? "#97C459" : "#F09595"}`, color: goodMove ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
+                    <span key={k} style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "6px", background: goodMove ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${goodMove ? "#97C459" : "#F09595"}`, color: goodMove ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
                       {n > 0 ? "+" : ""}{n} {meta.label || k}
                     </span>
                   ) : null;
@@ -2369,7 +2294,7 @@ export default function App() {
                   const n = Number(v);
                   const goodMove = CRISIS_META[k]?.goodHigh ? n > 0 : n < 0;
                   return n !== 0 ? (
-                    <span key={k} style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "6px", background: goodMove ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${goodMove ? "#97C459" : "#F09595"}`, color: goodMove ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
+                    <span key={k} style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "6px", background: goodMove ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${goodMove ? "#97C459" : "#F09595"}`, color: goodMove ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
                       {n > 0 ? "+" : ""}{n} {CRISIS_META[k]?.label || k}
                     </span>
                   ) : null;
@@ -2379,11 +2304,11 @@ export default function App() {
 
             {sudden && (
               <div style={{ background: "#FAEEDA", borderLeft: "3px solid #BA7517", borderRadius: "0 var(--border-radius-md) var(--border-radius-md) 0", padding: "9px 13px", marginBottom: "8px" }}>
-                <div style={{ fontSize: "10px", fontWeight: 500, color: "#854F0B", marginBottom: "2px" }}>{sudden.icon} {sudden.kindLabel || "Sudden Event"}: {sudden.t}</div>
-                <div style={{ fontSize: "10px", color: "var(--color-text-secondary)", marginBottom: "5px" }}>{sudden.d}</div>
+                <div style={{ fontSize: "12px", fontWeight: 500, color: "#854F0B", marginBottom: "2px" }}>{sudden.icon} {sudden.kindLabel || "Sudden Event"}: {sudden.t}</div>
+                <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginBottom: "5px" }}>{sudden.d}</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>
                   {Object.entries(sudden.e as StatMap).map(([k, v]) => v !== 0 ? (
-                    <span key={k} style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "6px", background: v > 0 ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${v > 0 ? "#97C459" : "#F09595"}`, color: v > 0 ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
+                    <span key={k} style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "6px", background: v > 0 ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${v > 0 ? "#97C459" : "#F09595"}`, color: v > 0 ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
                       {v > 0 ? "+" : ""}{v} {k}
                     </span>
                   ) : null)}
@@ -2391,7 +2316,7 @@ export default function App() {
                     const n = Number(v);
                     const goodMove = CRISIS_META[k]?.goodHigh ? n > 0 : n < 0;
                     return n !== 0 ? (
-                      <span key={k} style={{ fontSize: "9px", padding: "2px 7px", borderRadius: "6px", background: goodMove ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${goodMove ? "#97C459" : "#F09595"}`, color: goodMove ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
+                      <span key={k} style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "6px", background: goodMove ? "#EAF3DE" : "#FCEBEB", border: `0.5px solid ${goodMove ? "#97C459" : "#F09595"}`, color: goodMove ? "#3B6D11" : "#A32D2D", fontWeight: 500 }}>
                         {n > 0 ? "+" : ""}{n} {CRISIS_META[k]?.label || k}
                       </span>
                     ) : null;
@@ -2405,7 +2330,7 @@ export default function App() {
               onMouseEnter={e => { e.currentTarget.style.background = F.bg; }}
               onMouseLeave={e => { e.currentTarget.style.background = "var(--color-background-primary)"; }}
             >
-              Continue → Day {Math.min(day + 3, WAR_CAMPAIGN_DAYS)}
+              {day >= warLength || qi + 1 >= queue.length ? "View campaign outcome" : "Continue →"}
             </button>
           </div>
         )}
@@ -2415,6 +2340,53 @@ export default function App() {
           <WarRoomSidePanel log={warLog} timeline={timeline} />
         </div>
       </div>
+      <details className="drawer"><summary>Strategic dashboard & crisis indicators</summary>      <StrategicDashboard F={F} fid={fid} stats={stats} crisis={crisis} counts={decisionCounts} />
+
+
+      {/* Primary stats */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: "5px", padding: "8px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", maxWidth: "1120px", margin: "0 auto" }}>
+        {Object.entries(stats).slice(0, 6).map(([k, v]) => <StatBar key={k} label={k} value={v} />)}
+      </div>
+
+      {/* Secondary stats */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", padding: "4px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
+        {Object.entries(stats).slice(6).filter(([k]) => !factionPressureKeys(fid).includes(k)).map(([k, v]) => (
+          <span key={k} style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "var(--color-background-primary)", border: `0.5px solid ${vBg(v)}` }}>
+            <span style={{ fontWeight: 500, color: vC(v) }}>{v}</span>
+            <span style={{ color: "var(--color-text-secondary)" }}> {k}</span>
+          </span>
+        ))}
+      </div>
+
+      {/* Global crisis state */}
+      <div style={{ padding: "9px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(244,247,248,0.82)" }}>
+        <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
+          <div style={{ fontSize: "11px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Global Crisis Board</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(132px,1fr))", gap: "5px" }}>
+            {Object.entries(CRISIS_META).map(([id]) => <CrisisTile key={id} id={id} value={crisis[id]} />)}
+          </div>
+        </div>
+      </div>
+
+      </details>
+      <details className="drawer"><summary>Fleet status & orders</summary>      {/* Fleet status */}
+      <div style={{ padding: "9px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(255,255,255,0.5)" }}>
+        <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
+        <div style={{ fontSize: "11px", fontWeight: 500, color: "var(--color-text-secondary)", marginBottom: "5px", textTransform: "uppercase", letterSpacing: "0.05em" }}>⚓ Fleet Status · Transit ETA · Supply Days</div>
+        <div style={{ fontSize: "11px", fontWeight: 800, color: fleetCommandPoints > 0 ? "#185FA5" : "#A32D2D", background: fleetCommandPoints > 0 ? "#E6F1FB" : "#FCEBEB", border: `0.5px solid ${fleetCommandPoints > 0 ? "#85B7EB" : "#F09595"}`, borderRadius: "999px", padding: "3px 8px", display: "inline-block", marginBottom: "6px" }}>Fleet Command Points: {fleetCommandPoints}/{FLEET_COMMAND_POINTS_PER_DAY}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: "5px", marginBottom: "6px" }}>
+          <PressureMetric id="seaControl" value={fleetOps.seaControl} meta={{ label: "Sea Control" }} />
+          <PressureMetric id="fleetReadiness" value={fleetOps.readiness} meta={{ label: "Fleet Readiness" }} />
+          <PressureMetric id="fleetSupply" value={fleetOps.supply} meta={{ label: "Supply Depth" }} />
+          <PressureMetric id="fleetThreat" value={fleetOps.threat} meta={{ label: "Fleet Threat", riskHigh: true }} />
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(270px,1fr))", gap: "5px" }}>
+          {fleetAssets.map((fl, i) => <FleetOpsCard key={fl.id || i} fl={fl} commandPoints={fleetCommandPoints} orderedToday={!!fleetOrdersToday[fl.id || `${fid}-${i}`]} onAction={(a) => handleFleetAction(i, a)} />)}
+        </div>
+        </div>
+      </div>
+
+      </details>
     </div>
   );
 }
