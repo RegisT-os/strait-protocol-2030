@@ -18,6 +18,7 @@ import {
   vC,
 } from "./game/engine";
 import { orbitalBriefings, publicBroadcast } from "./game/orbital";
+import { CampaignMap } from "./game/CampaignMap";
 import { extendedAct } from "./game/longCampaign";
 import { localResponses } from "./game/lifeResponses";
 import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
@@ -1603,7 +1604,7 @@ function LifeMetric({ label, value, previous, limit = 100 }: AnyRecord) {
   );
 }
 
-function LifeGameScreen({ profile, day, stats, markets, event, log, controls, projects, onChoice, onBack, onStartProject, onAbandonProject, onResolveProject }: AnyRecord) {
+function LifeGameScreen({ map, profile, day, stats, markets, event, log, controls, projects, onChoice, onBack, onStartProject, onAbandonProject, onResolveProject }: AnyRecord) {
   const progress = Math.round((day / profile.length) * 100);
   const lifePreview = (c) => Object.entries(c.e || {}).slice(0, 4).map(([k, v]) => `${Number(v) > 0 ? "+" : ""}${v} ${lifeLabel(k)}`).join(", ");
   const resolvingProject = projects ? readyOps(projects)[0] : null;
@@ -1618,6 +1619,7 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
           <progress aria-label="Campaign progress" max={100} value={progress} />
         </header>
       </div>
+      {map}
       <div style={{ ...S.shell, paddingTop: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: "10px" }}>
         <div>
           {resolvingProject ? (
@@ -1682,10 +1684,11 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
   );
 }
 
-function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, onWar, onMenu }: AnyRecord) {
+function LifeEndingScreen({ map, ending, profile, stats, controls, ops, onRestart, onWar, onMenu }: AnyRecord) {
   return (
     <div className="ending" style={{ ...S.root, padding: "22px 14px", textAlign: "center" }}>
       {controls}
+      {map}
       <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", letterSpacing: "0.08em", marginBottom: "12px" }}>LIFE DURING CHAOS · {profile.spawn.name}</div>
       <div className="display-title" style={{ fontSize: "20px", fontWeight: 600, color: "#854F0B", marginBottom: "4px" }}>{ending.title}</div>
       <div style={{ display: "inline-block", padding: "3px 18px", border: "1.5px solid #EF9F27", borderRadius: "18px", background: "#FAEEDA", color: "#854F0B", fontWeight: 600, marginBottom: "12px" }}>{ending.grade}</div>
@@ -1748,7 +1751,7 @@ function ManualButton({ onClick }: AnyRecord) {
   );
 }
 
-function EndingScreen({ day, F, ending, stats, controls, onRestart }: AnyRecord) {
+function EndingScreen({ map, day, F, ending, stats, controls, onRestart }: AnyRecord) {
   if (!ending) return null;
   const gradeColor = { "A+": "#1D9E75", "A": "#1D9E75", "A-": "#3B6D11", "B+": "#639922", "B": "#639922", "B-": "#BA7517", "C+": "#BA7517", "C": "#BA7517", "C-": "#854F0B", "D": "#E24B4A", "F": "#A32D2D" }[ending.grade] || "#888";
   const gradeBg = { "A+": "#EAF3DE", "A": "#EAF3DE", "A-": "#EAF3DE", "B+": "#EAF3DE", "B": "#EAF3DE", "B-": "#FAEEDA", "C+": "#FAEEDA", "C": "#FAEEDA", "C-": "#FAEEDA", "D": "#FCEBEB", "F": "#FCEBEB" }[ending.grade] || "#f5f5f5";
@@ -1760,6 +1763,7 @@ function EndingScreen({ day, F, ending, stats, controls, onRestart }: AnyRecord)
   return (
     <div className="ending" style={{ padding: "20px 14px", textAlign: "center" }}>
       {controls}
+      {map}
       <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", marginBottom: "16px", letterSpacing: "0.08em" }}>STRAIT PROTOCOL: 2030 · DAY {day}</div>
       <div style={{ fontSize: "28px", marginBottom: "8px" }}>{F.flag}</div>
       <div className="display-title" style={{ fontSize: "18px", fontWeight: 500, color: gradeColor, marginBottom: "4px" }}>{ending.title}</div>
@@ -2064,7 +2068,7 @@ export default function App() {
     setDecisionCounts(nextCounts);
     setWarLog(l => [...l, entry].slice(-16));
     setTimeline(t => [...t, point].slice(-10));
-    setStats(ns); setDay(nd); setAct(na); setTurn(nt); setChosen({ c, sc, crisisDelta, pressureDelta, category });
+    setStats(ns); setDay(nd); setAct(na); setTurn(nt); setChosen({ c, sc, crisisDelta, pressureDelta, category, fromDay: day, previousMap: { ...crisis, taiwanFuel } });
     const hasPendingFollowUp = tickedOps.pendingFollowUps.length > 0;
     const factionEvent = hasPendingFollowUp ? null : factionTriggeredEvent(fid, ns, nextCrisis, usedFactionEvents);
     const chainEvent = hasPendingFollowUp || factionEvent ? null : pickChainEvent({ fid, stats: ns, crisis: nextCrisis, fleets: fleetAssets, act: na, day: nd, counts: nextCounts, lastChoice: c, used: usedChainEvents, history: chainHistory });
@@ -2095,7 +2099,7 @@ export default function App() {
       if (se) { setUsedSudden(u => new Set([...u, se.id])); setSudden({ ...se, kindLabel: "Sudden Event" }); }
     }
     setPhase("result");
-  }, [stats, crisis, turn, day, act, F, fid, usedSudden, usedFactionEvents, usedChainEvents, chainHistory, decisionCounts, fleetAssets, recession, nukeAlert, warOps]);
+  }, [stats, crisis, turn, day, act, F, fid, usedSudden, usedFactionEvents, usedChainEvents, chainHistory, decisionCounts, fleetAssets, recession, nukeAlert, warOps, taiwanFuel]);
 
   const handleFleetAction = useCallback((idx: number, action: string) => {
     const fl = fleetAssets[idx];
@@ -2174,22 +2178,25 @@ export default function App() {
     if (lifeDay >= lifeProfile.length) {
       const finalOps = finalizeOpsForCampaignEndSave(tickedOps, opsRng);
       setLifeStats(finalOps.stats); setLifeMarkets(finalOps.markets); setLifeLog(nextLog); setLifeOps(finalOps);
+      setLifeEvent({ ...lifeEvent, previousStats: lifeStats, fromDay: lifeDay });
       setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps, impact: resolved.impact })); setScreen("lifeEnding"); return;
     }
     const nd = lifeDay + 1;
-    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact), previousStats: lifeStats };
+    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact), previousStats: lifeStats, fromDay: lifeDay };
     setLifeStats(nextStats); setLifeMarkets(nextMarkets); setLifeLog(nextLog);
     setLifeDay(nd); setLifeEvent(nextEvent); setLifeOps(lifeOpsContext(tickedOps, { day: nd, profile: lifeProfile, stats: nextStats, markets: nextMarkets, event: nextEvent }));
   }, [lifeProfile, lifeEvent, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps]);
 
   const activeControls = <CampaignControls mode={screen === "lifeGame" || screen === "lifeEnding" ? "Life Campaign" : "War Room Campaign"} canLoad={saveAvailable} message={saveMessage} onSave={saveCampaign} onLoad={loadCampaign} onClear={clearSave} onExport={exportSummary} onRestart={restartActive} />;
 
+  const lifeMap = lifeProfile && <CampaignMap mode="life" day={lifeDay} cityId={lifeProfile.spawn.id} cityName={lifeProfile.spawn.name} values={lifeStats} previous={lifeEvent?.previousStats} fromDay={lifeEvent?.fromDay} />;
+  const warMap = <CampaignMap mode="war" day={day} values={{ ...crisis, taiwanFuel }} previous={chosen?.previousMap} fromDay={chosen?.fromDay} />;
   if (screen === "menu") return <div style={S.root}><MainMenu onWar={() => setScreen("faction")} onLife={() => setScreen("lifeSetup")} canLoad={saveAvailable} saveMessage={saveMessage} onLoad={loadCampaign} onClear={clearSave} /></div>;
   if (screen === "lifeSetup") return <LifeSetupScreen draft={lifeDraft} setDraft={setLifeDraft} onStart={startLife} onBack={() => setScreen("menu")} />;
-  if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
-  if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onWar={() => setScreen("lifeFaction")} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
+  if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen map={lifeMap} profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
+  if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen map={lifeMap} ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onWar={() => setScreen("lifeFaction")} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
   if (screen === "faction" || screen === "lifeFaction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onPick={(f, days) => startGame(f, screen === "lifeFaction" ? lifeEnding?.context?.impact : {}, days)} /></div>;
-  if (screen === "ending") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<EndingScreen day={day} F={F} ending={ending} stats={stats} controls={activeControls} onRestart={() => setScreen("faction")} /></div>;
+  if (screen === "ending") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<EndingScreen map={warMap} day={day} F={F} ending={ending} stats={stats} controls={activeControls} onRestart={() => setScreen("faction")} /></div>;
   if (!F) return null;
 
   const sc = queue[qi];
@@ -2228,6 +2235,7 @@ export default function App() {
         </div>
       </header>
 
+      {warMap}
       <section className="orbital-watch" aria-label="Orbital watch">
         <div><p className="kicker">Orbital watch</p>
           <h2>{canBroadcast ? "Joint broadcast window open" : crisis.orbitalService < 65 ? "Relay capacity limited" : "Civilian relay online"}</h2>

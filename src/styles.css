@@ -133,3 +133,29 @@ div[style*="height: 3px"], div[style*="height: 5px"] { transition: width .3s eas
 @keyframes orbital-pass { to { transform: rotate(360deg); } }
 .alert-peak { border-radius: 10px; background: #ede3fe; color: #493961; padding: 2px 8px; font-size: 11px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .orbit-path i { animation: none !important; } }
+
+.campaign-map { width: min(calc(100% - 28px),1092px); margin: 12px auto; overflow: hidden; color: #f7f2df; background: #122c33; border: 1px solid #426161; border-radius: 14px; text-align: left; }
+.campaign-map header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-bottom: 1px solid #44615e; }
+.campaign-map h2 { margin: 0; font: 400 26px var(--display); }
+.map-switch { display: flex; gap: 4px; }
+.map-switch button { color: #d6e7e3; background: transparent; border: 1px solid #577270; border-radius: 6px; padding: 7px 11px; font-size: 12px; cursor: pointer; }
+.map-switch button[aria-pressed="true"] { color: #132e33; background: #e5d2ac; }
+.map-switch button:disabled { opacity: .45; cursor: default; }
+.map-layout { display: grid; grid-template-columns: minmax(0,2fr) minmax(210px,1fr); align-items: center; }
+.map-chart { position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 2; background: #112e39; }
+.map-land { position: absolute; aspect-ratio: 2; background: url("./assets/world-land.webp") center/100% 100%; }
+.map-chart::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: linear-gradient(#c3e7dc12 1px, transparent 1px),linear-gradient(90deg,#c3e7dc12 1px,transparent 1px); background-size: 12.5% 25%; }
+.map-place, .map-pin { position: absolute; transform: translate(-50%,-50%); }
+.map-place { color: #d7e7db; font-size: clamp(9px,1vw,13px); }
+.map-pin { width: 34px; height: 34px; display: grid; place-items: center; z-index: 1; }
+.map-pin i { position: absolute; inset: -3px; border: 2px solid currentColor; border-radius: 50%; background: currentColor; opacity: .28; transition: transform .25s; }
+.map-pin b { position: relative; border: 1px solid currentColor; border-radius: 50%; background: #122e38; padding: 4px; min-width: 28px; text-align: center; font-size: 13px; }
+.map-pin span { position: absolute; top: 130%; white-space: nowrap; font-weight: 600; color: white; text-shadow: 0 1px 4px #000; font-size: 12px; }
+.map-chart small { position: absolute; bottom: 5px; right: 7px; color: #cddbd3; font-size: 9px; }
+.map-panel { padding: 16px 20px; }
+.map-panel label { display: grid; gap: 5px; color: #accac2; font-size: 12px; }
+.map-panel select { width: 100%; color: #fff6e5; background: #1c3c42; padding: 8px; border: 1px solid #62807a; border-radius: 6px; font: inherit; }
+.map-panel p { color: #c4d7d0; font-size: 12px; margin: 10px 0 4px; }
+.map-reading { margin: 0 0 9px; color: #bfcec4; font-size: 13px; }
+.map-reading strong { font: 400 32px var(--display); color: #fff1ce; }
+@media (max-width: 640px) { .map-layout { grid-template-columns: 1fr; } }
