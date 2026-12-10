@@ -59,11 +59,11 @@ export const civicBriefings: AnyRecord[] = [
 
 export const neighborhoodEvents = [
   { t: "School Kitchen Opens", d: "Teachers turn the canteen into an evening meal service. Parents take turns carrying pots back to the flats.", e: { foodSupply: 5, familyStability: 2 }, m: { food: -2 } },
-  { t: "The Last Bus Moves Up", d: "The last bus now leaves before the late shift ends. The first shared taxi home costs half an hour's wages.", e: { cash: -3, stress: 3 }, m: { fuel: 2 } },
+  { t: "The Last Bus Moves Up", d: "The last bus now leaves before the late shift ends. A shared taxi home would cost half an hour's wages.", e: { cash: -3, stress: 3 }, m: { fuel: 2 } },
   { t: "Repair Café Saturday", d: "A retired electrician sets up a folding table. By lunchtime half the street has brought a broken fan or kettle.", e: { emergencyPreparedness: 4, morale: 3 }, m: {} },
   { t: "Payday Slips", d: "The payroll office posts a handwritten promise to pay on Monday. The rent collector still comes on Friday.", e: { cash: -4, debt: 2 }, m: { jobs: -2 } },
   { t: "Pharmacy Pickup Circle", d: "Neighbors coordinate prescription pickups so one person can queue for the whole block.", e: { medicineAccess: 5, reputation: 2 }, m: { medicine: -2 } },
   { t: "Rain Through the Ceiling", d: "A hard shower exposes a cracked seal upstairs. The landlord sends buckets while the building waits for a roofer.", e: { housingSecurity: -4, stress: 2 }, m: { rent: 1 } },
   { t: "Library Night Shift", d: "The library keeps its computers on until midnight. Workers share charging sockets and help each other file forms.", e: { internetAccess: 5, careerCapital: 2 }, m: {} },
-  { t: "Market Day Swap", d: "Stallholders trade unsold produce for an hour of unloading. By dusk your bag is full and your shoulders ache.", e: { foodSupply: 4, health: -1 }, m: { food: -2 } },
+  { t: "Market Day Swap", d: "Stallholders offer unsold produce in exchange for help unloading. The community kitchen is also looking for someone to collect its crates.", e: { foodSupply: 4, health: -1 }, m: { food: -2 } },
 ];

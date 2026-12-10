@@ -17,6 +17,7 @@ import {
   vBg,
   vC,
 } from "./game/engine";
+import { localResponses } from "./game/lifeResponses";
 import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
 import { LIFE_PROJECTS, WAR_OPERATIONS } from "./game/data";
 import {
@@ -839,16 +840,16 @@ function contextualizeLifeAction(action: AnyRecord, profile: AnyRecord, crisis: 
   if (((stats.foodSupply || 0) < 30 || (stats.medicineAccess || 0) < 30) && a.l === "Ask community for help") a.e = mergeEffect(a.e, { foodSupply: 3, medicineAccess: 3 });
   if ((stats.foodSupply || 0) < 30 && a.strategy === "supplies") a.e = mergeEffect(a.e, { foodSupply: 4, morale: 1 });
   if ((stats.cash || 0) < 25 && ["HOME", "DIP", "HEAL"].includes(a.tag)) a.e = mergeEffect(a.e, { debt: 3, stress: 1 });
-  a.o = `${a.o} Impact reflects your ${profile.role.name}, ${profile.spawn.name}, and ${profile.philosophy.name.toLowerCase()} posture.`;
   return a;
 }
-function buildLifeChoices(day, profile, crisis, stats) {
+function buildLifeChoices(day, profile, crisis, stats, title, impact) {
   const chosen = new Map<string, AnyRecord>();
   const add = (a?: AnyRecord) => { if (a) chosen.set(a.l, contextualizeLifeAction(a, profile, crisis, stats)); };
+  localResponses(title, impact).forEach(add);
+  add(profile.role.roleChoice ? { ...profile.role.roleChoice, strategy: profile.role.roleChoice.strategy || "career" } : null);
   recoveryStrategiesFor(stats).slice(0, 3).forEach((s, i) => add(actionByStrategy(s, i % 2)));
   add(LIFE_ACTIONS[(day - 1) % LIFE_ACTIONS.length]);
   add(LIFE_ACTIONS[(day + 4) % LIFE_ACTIONS.length]);
-  add(profile.role.roleChoice ? { ...profile.role.roleChoice, strategy: profile.role.roleChoice.strategy || "career" } : null);
   if (profile.philosophy.id === "protector") add(actionByStrategy("family"));
   if (profile.philosophy.id === "civic") add(actionByStrategy("community"));
   if (profile.philosophy.id === "exit") add(actionByStrategy("migration", 1));
@@ -857,9 +858,9 @@ function buildLifeChoices(day, profile, crisis, stats) {
   if ((crisis.oilShock || 0) > 55 || (stats.foodSupply || 0) < 35) add(actionByStrategy("supplies"));
   if ((crisis.escalationLevel || 0) > 55 || (stats.migrationReadiness || 0) < 35) add(actionByStrategy("migration"));
   if ((stats.foodSupply || 0) < 28 || (stats.medicineAccess || 0) < 28 || (stats.morale || 0) < 25) add(actionByStrategy("community", 1));
-  return Array.from(chosen.values()).slice(0, 6);
+  return Array.from(chosen.values()).slice(0, 8);
 }
-function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: AnyRecord) {
+function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: AnyRecord, impact: StatMap = {}) {
   let deck: string[] = previous?.remainingEvents ?? [];
   if (!deck.length) {
     deck = sfl(LIFE_LOCAL_EVENTS.map(event => event.t));
@@ -871,7 +872,7 @@ function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: A
   const [title, ...remainingEvents] = deck;
   const local = LIFE_LOCAL_EVENTS.find(event => event.t === title);
   const stage = Math.min(6, Math.ceil(day / 7));
-  const crisis = {
+  const crisis = applyCrisis({
     financialContagion: 18 + stage * 7 + (day % 5 === 0 ? 10 : 0),
     oilShock: 24 + stage * 6 + (["jakarta", "kl_pj", "manila"].includes(profile.spawn.id) ? 8 : 0),
     cyberDisruption: 14 + stage * 5 + (["tech", "cyber", "compliance", "finance"].includes(profile.role.id) ? 8 : 0),
@@ -879,7 +880,7 @@ function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: A
     escalationLevel: 20 + stage * 7 + (["taipei", "seoul", "tokyo"].includes(profile.spawn.id) ? 8 : 0),
     nuclearRisk: 8 + stage * 4 + (["taipei", "seoul"].includes(profile.spawn.id) ? 6 : 0),
     humanitarianDamage: 12 + stage * 5,
-  };
+  }, impact);
   const pressure = {
     jobSecurity: -Math.round(crisis.financialContagion / 18),
     debt: Math.round(crisis.financialContagion / 28),
@@ -893,9 +894,10 @@ function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: A
     medicineAccess: -Math.round(crisis.humanitarianDamage / 24),
     morale: -Math.round((crisis.humanitarianDamage + crisis.escalationLevel) / 36),
   };
-  const choices = buildLifeChoices(day, profile, crisis, currentStats);
+  const choices = buildLifeChoices(day, profile, crisis, currentStats, title, impact);
   return {
     local,
+    impact,
     remainingEvents,
     role: { t: `${profile.role.name} Pressure`, d: profile.role.event },
     choices,
@@ -947,6 +949,8 @@ function applyLifeProjectFloors(nextStats: StatMap, previousStats: StatMap, ops?
   if (hasLifeProject(ops, "PJ-09") && Number(out.emergencyPreparedness || 0) >= 80) out.internetAccess = Math.max(Number(out.internetAccess || 0), 28);
   return out;
 }
+const impactText = (impact: StatMap = {}) => Object.entries(impact).map(([key, delta]) => `${CRISIS_META[key].label} ${delta}`).join(", ");
+
 function resolveLifeChoice(stats, markets, event, choice, day, ops?: OpsState) {
   const c = event.crisis || {};
   const drift = { food: rnd(0, 3) + Math.round((c.oilShock || 0) / 25), fuel: rnd(-1, 5) + Math.round((c.oilShock || 0) / 18), rent: rnd(0, 2) + Math.round((c.refugeePressure || 0) / 40), medicine: rnd(0, 3) + Math.round((c.humanitarianDamage || 0) / 28), usd: rnd(-2, 5) + Math.round((c.financialContagion || 0) / 35), jobs: -rnd(0, 2) - Math.round((c.financialContagion || 0) / 45) };
@@ -957,7 +961,7 @@ function resolveLifeChoice(stats, markets, event, choice, day, ops?: OpsState) {
   const nm = lifeApplyMarkets(lifeApplyMarkets(lifeApplyMarkets(markets, event.local.m), drift), choice.m);
   const preview = Object.entries(choice.e || {}).slice(0, 5).map(([k, v]) => `${Number(v) > 0 ? "+" : ""}${v} ${lifeLabel(k)}`).join(", ");
   const entry = `Day ${day}: ${event.local.t}. ${choice.l}. ${choice.o}${preview ? ` Consequences: ${preview}.` : ""}`;
-  return { stats: ns, markets: nm, entry };
+  return { stats: ns, markets: nm, entry: [entry, impactText(choice.impact)].filter(Boolean).join(" "), impact: mergeEffects(event.impact, choice.impact) };
 }
 function lifeStrategyNote(counts: AnyRecord = {}) {
   const top = Object.entries(counts).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
@@ -1066,7 +1070,7 @@ const lifeOpsContext = (ops: OpsState, ctx: AnyRecord): OpsState => ({
   cityId: ctx.profile?.spawn?.id ?? ctx.cityId ?? ops.cityId,
   philosophyId: ctx.profile?.philosophy?.id ?? ctx.philosophyId ?? ops.philosophyId,
   stats: { ...(ctx.stats || ops.stats || {}) },
-  crisis: { ...(ctx.crisis || ops.crisis || {}) },
+  crisis: { ...(ctx.crisis || ctx.event?.crisis || ops.crisis || {}) },
   markets: { ...(ctx.markets || ops.markets || {}) },
   lifeEventTags: ctx.event ? lifeEventTags(ctx.event) : (ctx.lifeEventTags || ops.lifeEventTags || []),
   cityEventTags: ctx.event ? cityEventTags(ctx.event) : (ctx.cityEventTags || ops.cityEventTags || []),
@@ -1113,6 +1117,7 @@ const lifeSummaryText = (state: AnyRecord) => {
     `Day ${state.lifeDay}/${profile?.length || "?"}`,
     `Personal stats: ${fmtEntries(state.lifeStats, 18)}`,
     `Markets: ${fmtEntries(state.lifeMarkets, 8)}`,
+    `Regional relief: ${impactText(state.lifeImpact) || "none"}`,
     `Recovery strategy mix: ${fmtEntries(state.lifeStrategyCounts, 8) || "none"}`,
     opsRecordText(state.lifeOps, "PROJECTS RECORD"),
     "Recent life log:",
@@ -1520,7 +1525,7 @@ function MainMenu({ onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyR
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "6px", marginTop: "16px" }}>
           {[
             ["War Room", "Playable"],
-            ["Life Mode", "Foundation"],
+            ["Life Mode", "Playable"],
             ["Build", "Local + Pages"],
             ["Scope", "Prototype"]
           ].map(([k, v]) => (
@@ -1533,7 +1538,7 @@ function MainMenu({ onWar, onLife, canLoad, onLoad, onClear, saveMessage }: AnyR
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: "12px" }}>
         {modeCard("War Room Mode", "Strategic Command", "Play the current strategic crisis game with factions, fleets, diplomatic choices, sudden events, and national endings.", "#185FA5", "#E6F1FB", onWar, ["Factions", "Fleets", "Crisis Cards", "Endings"])}
-        {modeCard("Life During Chaos Mode", "Civilian Survival", "Play a compact survival RPG with cities, roles, household pressure, markets, crisis events, and civilian endings.", "#854F0B", "#FAEEDA", onLife, ["Cities", "Roles", "Markets", "Event Log"])}
+        {modeCard("Life During Chaos Mode", "Civilian Survival", "Keep your household afloat, decide when to help your neighbors, and carry the relief you organize into the War Room.", "#854F0B", "#FAEEDA", onLife, ["Cities", "Roles", "Markets", "Event Log"])}
       </div>
       <div style={{ ...S.panel, padding: "10px", marginTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
         <div style={{ fontSize: "10px", color: "var(--color-text-secondary)" }}>{saveMessage || (canLoad ? "A saved campaign is available on this browser." : "No saved campaign found on this browser.")}</div>
@@ -1635,23 +1640,6 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
           </div>
         </div>
       </div>
-      <div style={{ ...S.shell, paddingTop: 0, paddingBottom: "10px" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "10px" }}>
-          <div style={{ ...S.panel, padding: "10px" }}>
-            <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Personal Stats</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(118px,1fr))", gap: "5px" }}>
-              {Object.entries(stats as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} limit={lifeStatMax(k)} />)}
-            </div>
-            {projects && <div style={{ marginTop: "10px" }}><LifeProjectsPanel ops={projects} onStart={onStartProject} onAbandon={onAbandonProject} /></div>}
-          </div>
-          <div style={{ ...S.panel, padding: "10px" }}>
-            <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Market Ticker</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(86px,1fr))", gap: "5px" }}>
-              {Object.entries(markets as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} limit={220} />)}
-            </div>
-          </div>
-        </div>
-      </div>
       <div style={{ ...S.shell, paddingTop: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: "10px" }}>
         <div>
           {resolvingProject ? (
@@ -1668,7 +1656,7 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
                 <div style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px" }}>{event.local.t}</div>
                 <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.7, marginBottom: "10px" }}>{event.local.d}</div>
                 <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "8px" }}>
-                  {Object.entries(event.crisis || {}).slice(0, 4).map(([k, v]) => <span key={k} style={{ fontSize: "8px", padding: "2px 6px", borderRadius: "999px", background: riskBg(Number(v)), color: riskC(Number(v)), border: "0.5px solid currentColor" }}>{lifeLabel(k)} {v}</span>)}
+                  {Object.entries(event.crisis || {}).map(([k, v]) => <span key={k} style={{ fontSize: "8px", padding: "2px 6px", borderRadius: "999px", background: riskBg(Number(v)), color: riskC(Number(v)), border: "0.5px solid currentColor" }}>{CRISIS_META[k]?.label || k} {v}</span>)}
                 </div>
                 <div style={{ fontSize: "11px", color: "#854F0B", lineHeight: 1.6, background: "#fff7e8", border: "0.5px solid #EF9F27", borderRadius: "var(--border-radius-md)", padding: "8px 10px" }}><b>{event.role.t}:</b> {event.role.d}</div>
               </div>
@@ -1679,7 +1667,7 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
                     onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--color-border-tertiary)"; e.currentTarget.style.background = "var(--color-background-primary)"; }}
                   >
                     <Tag tag={c.tag} /><span style={{ marginLeft: "8px" }}>{c.l}</span>
-                    <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", marginTop: "4px" }}>{lifePreview(c)}</div>
+                    <div style={{ fontSize: "9px", color: "var(--color-text-tertiary)", marginTop: "4px" }}>{[lifePreview(c), c.impact && (impactText(c.impact) || "Regional relief at capacity")].filter(Boolean).join(" · ")}</div>
                   </button>
                 ))}
               </div>
@@ -1692,11 +1680,31 @@ function LifeGameScreen({ profile, day, stats, markets, event, log, controls, pr
           {log.length === 0 ? <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>No life decisions recorded yet. Recovery choices, trade-offs, market pressure, and survival notes will appear here.</div> : log.slice().reverse().map((l, i) => <div key={i} style={{ fontSize: "10px", color: "var(--color-text-secondary)", lineHeight: 1.55, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "6px 0" }}>{l}</div>)}
         </div>
       </div>
+      <div style={{ ...S.shell, paddingTop: 0, paddingBottom: "10px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "10px" }}>
+          <div style={{ ...S.panel, padding: "10px" }}>
+            <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Personal Stats</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(118px,1fr))", gap: "5px" }}>
+              {Object.entries(stats as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} limit={lifeStatMax(k)} />)}
+            </div>
+            {projects && <div style={{ marginTop: "10px" }}><LifeProjectsPanel ops={projects} onStart={onStartProject} onAbandon={onAbandonProject} /></div>}
+          </div>
+          <div style={{ ...S.panel, padding: "10px" }}>
+            <h3>Regional relief</h3>
+            <p>{impactText(event.impact) || "Local groups are looking for help."}</p>
+            <p>Helping a local group eases the listed pressure on later days. Together, local groups can lower each pressure by up to 15 points.</p>
+            <div style={{ fontSize: "9px", fontWeight: 800, color: "var(--color-text-secondary)", marginBottom: "7px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Market Ticker</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(86px,1fr))", gap: "5px" }}>
+              {Object.entries(markets as StatMap).map(([k, v]) => <LifeMetric key={k} label={k} value={v} limit={220} />)}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, onMenu }: AnyRecord) {
+function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, onWar, onMenu }: AnyRecord) {
   return (
     <div style={{ ...S.root, padding: "22px 14px", textAlign: "center" }}>
       {controls}
@@ -1704,6 +1712,7 @@ function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, on
       <div style={{ fontSize: "20px", fontWeight: 600, color: "#854F0B", marginBottom: "4px" }}>{ending.title}</div>
       <div style={{ display: "inline-block", padding: "3px 18px", border: "1.5px solid #EF9F27", borderRadius: "18px", background: "#FAEEDA", color: "#854F0B", fontWeight: 600, marginBottom: "12px" }}>{ending.grade}</div>
       <div style={{ maxWidth: "520px", margin: "0 auto 14px", fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.75 }}>{ending.body}</div>
+      <p>{impactText(ending.context?.impact) || "No regional relief recorded."}</p>
       <div style={{ maxWidth: "520px", margin: "0 auto 14px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: "6px", textAlign: "left" }}>
         {[["Role Note", profile.role.note], ["City Note", profile.spawn.note], ["Philosophy", profile.philosophy.note]].map(([k, v]) => (
           <div key={k} style={{ ...S.card, padding: "8px" }}>
@@ -1719,6 +1728,7 @@ function LifeEndingScreen({ ending, profile, stats, controls, ops, onRestart, on
         <EndingOpsRecordPanel ops={ops} title="Projects Record" />
       </div>
       <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap" }}>
+        <button onClick={onWar} style={{ ...S.card, padding: "9px 16px", cursor: "pointer" }}>Carry this outcome into War Room</button>
         <button onClick={onRestart} style={{ padding: "9px 16px", border: "1px solid #EF9F27", borderRadius: "var(--border-radius-md)", background: "#FAEEDA", color: "#854F0B", cursor: "pointer", fontWeight: 600 }}>New Life Run</button>
         <button onClick={onMenu} style={{ padding: "9px 16px", border: "1px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "var(--color-background-primary)", cursor: "pointer" }}>Main Menu</button>
       </div>
@@ -1740,7 +1750,7 @@ function ManualOverlay({ onClose }: AnyRecord) {
           <p style={{ margin: "0 0 8px" }}><b>Faction pressure stats:</b> each faction has its own internal stress model: caucuses, allies, Politburo, PLA, EU council unity, P5 consensus, oligarchs, coup risk, Malacca control, and more.</p>
           <p style={{ margin: "0 0 8px" }}><b>Fleet command points:</b> fleets can receive limited orders per day. Each fleet can only be ordered once per day, and command points reset after advancing the turn.</p>
           <p style={{ margin: "0 0 8px" }}><b>Crisis chains:</b> bad stats, prior choices, fleet posture, and timing can trigger follow-up shocks such as banking cyberattacks, tanker insurance spikes, refugee surges, and ceasefire offers.</p>
-          <p style={{ margin: "0 0 8px" }}><b>Life During Chaos:</b> play a civilian survival RPG. Daily recovery actions can rebuild cash, career, family, health, supplies, migration readiness, and community trust, but every recovery has trade-offs.</p>
+          <p style={{ margin: "0 0 8px" }}><b>Life During Chaos:</b> Each day brings a local decision. You can look after your household, take a shift at work, or help a local group. Collective responses ease the regional pressure shown on the choice. At the end of the run, you can choose a faction and start War Room with those reductions.</p>
           <p style={{ margin: "0 0 8px" }}><b>Endings:</b> final outcomes explain your stats, decision mix, crisis chains, fleet condition, recovery strategy, and role or faction-specific pressure.</p>
           <p style={{ margin: 0 }}><b>Save and export:</b> saves live only in this browser through localStorage. Export creates a readable text summary for sharing or archiving.</p>
         </div>
@@ -1860,23 +1870,25 @@ export default function App() {
 
   const F = fid ? FACTIONS[fid] : null;
 
-  const startGame = useCallback((f) => {
+  const startGame = useCallback((f, impact: StatMap = {}) => {
+    const opening = applyCrisis(DEFAULT_CRISIS, impact);
+    const legacy = impactText(impact);
     const q = buildQ(f);
     const initialStats = factionInitialStats(f, { ...FACTIONS[f].startStats });
     const initialFleets = normalizeFleets(f, FACTIONS[f].fleets);
     setFid(f); setStats(initialStats); setQueue(q); setQi(0);
     setDay(1); setAct(1); setTurn(0); setPhase("choose"); setChosen(null); setSudden(null);
     setUsedSudden(new Set()); setStrikes(0); setEnding(null);
-    setOil(145); setRecession(22); setNukeAlert(1); setTaiwanFuel(61);
-    setCrisis({ ...DEFAULT_CRISIS });
-    setWarLog([]); setTimeline([]); setDecisionCounts(emptyDecisionCounts()); setUsedFactionEvents(new Set());
+    setOil(145 + Math.round((impact.oilShock || 0) * 1.35)); setRecession(22 + Math.round((impact.financialContagion || 0) * 0.8)); setNukeAlert(1); setTaiwanFuel(61);
+    setCrisis(opening);
+    setWarLog(legacy ? [`Civilian relief carried into the crisis. ${legacy}.`] : []); setTimeline([]); setDecisionCounts(emptyDecisionCounts()); setUsedFactionEvents(new Set());
     setFleetAssets(initialFleets);
     setUsedFleetEvents(new Set());
     setFleetCommandPoints(FLEET_COMMAND_POINTS_PER_DAY);
     setFleetOrdersToday({});
     setUsedChainEvents(new Set());
     setChainHistory([]);
-    setWarOps(warOpsContext(createInitialOpsState("war"), { day: 1, act: 1, fid: f, stats: initialStats, crisis: { ...DEFAULT_CRISIS }, fleets: initialFleets, chainHistory: [] }));
+    setWarOps(warOpsContext(createInitialOpsState("war"), { day: 1, act: 1, fid: f, stats: initialStats, crisis: opening, fleets: initialFleets, chainHistory: [] }));
     setScreen("game");
   }, []);
 
@@ -1945,10 +1957,10 @@ export default function App() {
 
   const exportSummary = useCallback(() => {
     const isLife = screen === "lifeGame" || screen === "lifeEnding";
-    const state = { screen, fid, stats, crisis, day, act, turn, phase, decisionCounts, fleetAssets, fleetCommandPoints, chainHistory, timeline, warLog, warOps: warOpsContext(warOps, { day, act, fid, stats, crisis, fleets: fleetAssets, chainHistory }), lifeProfile, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps: lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent }) };
+    const state = { lifeImpact: screen === "lifeEnding" ? lifeEnding?.context?.impact : lifeEvent?.impact, screen, fid, stats, crisis, day, act, turn, phase, decisionCounts, fleetAssets, fleetCommandPoints, chainHistory, timeline, warLog, warOps: warOpsContext(warOps, { day, act, fid, stats, crisis, fleets: fleetAssets, chainHistory }), lifeProfile, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps: lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent }) };
     downloadText(`strait-protocol-${isLife ? "life" : "war"}-summary.txt`, isLife ? lifeSummaryText(state) : warSummaryText(state));
     setSaveMessage("Campaign summary exported.");
-  }, [screen, fid, stats, crisis, day, act, turn, phase, decisionCounts, fleetAssets, fleetCommandPoints, chainHistory, timeline, warLog, warOps, lifeOps, lifeProfile, lifeStats, lifeMarkets, lifeDay, lifeEvent, lifeLog, lifeStrategyCounts]);
+  }, [screen, fid, stats, crisis, day, act, turn, phase, decisionCounts, fleetAssets, fleetCommandPoints, chainHistory, timeline, warLog, warOps, lifeOps, lifeProfile, lifeStats, lifeMarkets, lifeDay, lifeEvent, lifeLog, lifeStrategyCounts, lifeEnding]);
 
   const restartActive = useCallback(() => {
     if ((screen === "game" || screen === "ending") && fid) { startGame(fid); setSaveMessage("War Room campaign restarted."); return; }
@@ -2176,10 +2188,10 @@ export default function App() {
     if (lifeDay >= lifeProfile.length) {
       const finalOps = finalizeOpsForCampaignEndSave(tickedOps, opsRng);
       setLifeStats(finalOps.stats); setLifeMarkets(finalOps.markets); setLifeLog(nextLog); setLifeOps(finalOps);
-      setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps })); setScreen("lifeEnding"); return;
+      setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps, impact: resolved.impact })); setScreen("lifeEnding"); return;
     }
     const nd = lifeDay + 1;
-    const nextEvent = buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent);
+    const nextEvent = buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact);
     setLifeStats(nextStats); setLifeMarkets(nextMarkets); setLifeLog(nextLog);
     setLifeDay(nd); setLifeEvent(nextEvent); setLifeOps(lifeOpsContext(tickedOps, { day: nd, profile: lifeProfile, stats: nextStats, markets: nextMarkets, event: nextEvent }));
   }, [lifeProfile, lifeEvent, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps]);
@@ -2189,8 +2201,8 @@ export default function App() {
   if (screen === "menu") return <div style={S.root}><MainMenu onWar={() => setScreen("faction")} onLife={() => setScreen("lifeSetup")} canLoad={saveAvailable} saveMessage={saveMessage} onLoad={loadCampaign} onClear={clearSave} /></div>;
   if (screen === "lifeSetup") return <LifeSetupScreen draft={lifeDraft} setDraft={setLifeDraft} onStart={startLife} onBack={() => setScreen("menu")} />;
   if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
-  if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
-  if (screen === "faction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onPick={startGame} /></div>;
+  if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onWar={() => setScreen("lifeFaction")} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
+  if (screen === "faction" || screen === "lifeFaction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onPick={f => startGame(f, screen === "lifeFaction" ? lifeEnding?.context?.impact : {})} /></div>;
   if (screen === "ending") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<EndingScreen F={F} ending={ending} stats={stats} controls={activeControls} onRestart={() => setScreen("faction")} /></div>;
   if (!F) return null;
 
