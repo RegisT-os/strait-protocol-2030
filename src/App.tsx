@@ -17,6 +17,7 @@ import {
   vBg,
   vC,
 } from "./game/engine";
+import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
 import { LIFE_PROJECTS, WAR_OPERATIONS } from "./game/data";
 import {
   availableOps,
@@ -613,6 +614,7 @@ const LIFE_PHILOSOPHIES: AnyRecord = {
 };
 
 const LIFE_LOCAL_EVENTS: AnyRecord[] = [
+  ...neighborhoodEvents,
   { t: "Rolling Blackout", d: "District power cuts expand from two hours to all evening. Refrigerated food and remote work are both at risk.", e: { morale: -4, foodSupply: -3, internetAccess: -6 }, m: { fuel: 3, food: 2 } },
   { t: "Bank Queue Shock", d: "ATMs limit withdrawals. Rumors spread that two regional banks are delaying transfers.", e: { morale: -3, cash: -3, legalRisk: 2 }, m: { usd: 5, jobs: -2 } },
   { t: "Fuel Ration Line", d: "Taxi fleets and delivery riders queue overnight. Police warn against hoarding.", e: { fuelAccess: -7, stress: 4, foodSupply: -2 }, m: { fuel: 8, food: 2 } },
@@ -740,7 +742,8 @@ function getEnding(fid, st, context: AnyRecord = {}) {
 function buildQ(fid) {
   const scenarioBase = SCENARIOS[fid] || (fid === "us_rep" ? SCENARIOS.us_dem : []);
   const expansionBase = FABLE_SCENARIO_EXPANSIONS[fid] || (fid === "us_rep" ? FABLE_SCENARIO_EXPANSIONS.us_dem : []);
-  const pool = [...scenarioBase, ...expansionBase];
+  const civicDraw = [1, 3, 5].map(act => sfl(civicBriefings.filter(card => card.a === act))[0]);
+  const pool = [...scenarioBase, ...expansionBase, ...civicDraw];
   const byA = {};
   pool.forEach(s => { if (!byA[s.a]) byA[s.a] = []; byA[s.a].push(s); });
   const q = [];
@@ -856,8 +859,17 @@ function buildLifeChoices(day, profile, crisis, stats) {
   if ((stats.foodSupply || 0) < 28 || (stats.medicineAccess || 0) < 28 || (stats.morale || 0) < 25) add(actionByStrategy("community", 1));
   return Array.from(chosen.values()).slice(0, 6);
 }
-function buildLifeEvent(day, profile, currentStats = profile.stats) {
-  const local = LIFE_LOCAL_EVENTS[(day - 1) % LIFE_LOCAL_EVENTS.length];
+function buildLifeEvent(day, profile, currentStats = profile.stats, previous?: AnyRecord) {
+  let deck: string[] = previous?.remainingEvents ?? [];
+  if (!deck.length) {
+    deck = sfl(LIFE_LOCAL_EVENTS.map(event => event.t));
+    if (deck[0] === previous?.local?.t) {
+      const swap = rnd(1, deck.length - 1);
+      [deck[0], deck[swap]] = [deck[swap], deck[0]];
+    }
+  }
+  const [title, ...remainingEvents] = deck;
+  const local = LIFE_LOCAL_EVENTS.find(event => event.t === title);
   const stage = Math.min(6, Math.ceil(day / 7));
   const crisis = {
     financialContagion: 18 + stage * 7 + (day % 5 === 0 ? 10 : 0),
@@ -884,6 +896,7 @@ function buildLifeEvent(day, profile, currentStats = profile.stats) {
   const choices = buildLifeChoices(day, profile, crisis, currentStats);
   return {
     local,
+    remainingEvents,
     role: { t: `${profile.role.name} Pressure`, d: profile.role.event },
     choices,
     pressure,
@@ -2166,7 +2179,7 @@ export default function App() {
       setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps })); setScreen("lifeEnding"); return;
     }
     const nd = lifeDay + 1;
-    const nextEvent = buildLifeEvent(nd, lifeProfile, nextStats);
+    const nextEvent = buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent);
     setLifeStats(nextStats); setLifeMarkets(nextMarkets); setLifeLog(nextLog);
     setLifeDay(nd); setLifeEvent(nextEvent); setLifeOps(lifeOpsContext(tickedOps, { day: nd, profile: lifeProfile, stats: nextStats, markets: nextMarkets, event: nextEvent }));
   }, [lifeProfile, lifeEvent, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps]);
