@@ -1,13 +1,13 @@
 import type { StatMap } from "./engine";
 
 type Option = { label: string; outcome: string; effects: StatMap };
-type Brief = { title: string; body: string; options: Option[] };
+export type Brief = { title: string; body: string; options: Option[] };
 export type Theater = {
   name: string; city: string; center: [number, number]; context: string; source: string; citation: string;
   premise: string; mandate: string; opening: StatMap; legacy: [string, string]; briefs: Brief[];
 };
-const option = (label: string, outcome: string, effects: StatMap): Option => ({ label, outcome, effects });
-const brief = (title: string, body: string, ...options: Option[]): Brief => ({ title, body, options });
+export const option = (label: string, outcome: string, effects: StatMap): Option => ({ label, outcome, effects });
+export const brief = (title: string, body: string, ...options: Option[]): Brief => ({ title, body, options });
 
 export const worldCampaigns: Record<string, Theater> = {
   ukraine: {

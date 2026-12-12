@@ -1549,7 +1549,7 @@ function MainMenu({ onWorld, onWar, onLife, canLoad, onLoad, onClear, saveMessag
         <small className="credit">Taiwan Strait from orbit · NASA</small>
       </header>
       <div className="mode-grid">
-        <button className="mode-card world-entry" onClick={onWorld}><span className="kicker">Conflict & recovery</span><strong>World Campaigns</strong><span>Ukraine, Gaza and Sudan. Lead relief negotiations and decide how rebuilding begins.</span><i aria-hidden="true">↗</i></button>
+        <button className="mode-card world-entry" onClick={onWorld}><span className="kicker">Conflict & recovery</span><strong>World Campaigns</strong><span>Six regions, two years. Negotiate emergency aid, rebuild services and face the voters at the final handover.</span><i aria-hidden="true">↗</i></button>
         <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Choose a government or institution. Issue orders from the map and return to negotiations as earlier decisions play out.</span><i aria-hidden="true">↗</i></button>
         <button className="mode-card life" onClick={onLife}><span className="kicker">Civilian campaign</span><strong>Life During Chaos Mode</strong><span>Build a life in the city. What you organize on your block can change the wider crisis.</span><i aria-hidden="true">↗</i></button>
       </div>
@@ -2416,7 +2416,8 @@ export default function App() {
 
       <CampaignMap mode="war" day={day} history={chosen?.atlas} previous={chosen?.previousMap} fromDay={chosen?.fromDay}
         values={{ ...crisis, taiwanFuel, fleetReadiness: fleetOps.readiness }}
-        desk={{ decisions, orders, points: fleetCommandPoints, phase }} />
+        desk={{ decisions, orders, points: fleetCommandPoints, phase, fleetIndex, selectFleet: setFleetIndex,
+          fleets: fleetAssets.map(fl => ({ name: fl.name, status: fl.status, order: fleetOrdersToday[fl.id] })) }} />
       <section className="orbital-watch" aria-label="Orbital watch">
         <div><p className="kicker">Orbital watch</p>
           <h2>{canBroadcast ? "Joint broadcast window open" : crisis.orbitalService < 65 ? "Relay capacity limited" : "Civilian relay online"}</h2>

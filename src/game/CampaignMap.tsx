@@ -39,13 +39,15 @@ const riskMetrics = new Set(["shippingInsuranceCost", "escalationLevel", "stress
 const signed = (n: number) => (n > 0 ? "+" : "") + n;
 type Props = {
   history?: Snapshot[];
-  desk?: { decisions: React.ReactNode; orders: React.ReactNode; points: number; phase: string };
+  desk?: { decisions: React.ReactNode; orders: React.ReactNode; points: number; phase: string;
+    fleets: { name: string; status: string; order?: string }[]; fleetIndex: number; selectFleet: (index: number) => void };
   mode: "war" | "life" | "world"; center?: [number, number]; values: StatMap; previous?: StatMap; fromDay?: number;
   cityId?: string; cityName?: string; day: number;
 };
 
 export function CampaignMap({ mode, center, values: current, previous: baseline, fromDay, cityId, cityName, day, history = [], desk }: Props) {
   const deskPanel = useRef<HTMLDivElement>(null);
+  const [showShips, setShowShips] = useState(true);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [extent, setExtent] = useState("Regional");
   const [before, setBefore] = useState(false);
@@ -128,6 +130,8 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
     if (visiblePlaces.some(([, left, top]) => Math.abs(px - left) < 20 && Math.abs(py - top) < 13)) continue;
     visiblePlaces.push([name, px, py]);
   }
+  const liveFleet = desk && position === latest && !playing && !showBefore;
+  const selected = desk?.fleets[desk.fleetIndex];
   const heading = isLife ? "Household map" : mode === "world" ? "Recovery map" : "Crisis map";
   const severity = highRisk ? reading : 100 - reading;
   const color = severity >= 65 ? "#ffac88" : severity >= 35 ? "#f4d08c" : "#90eadc";
@@ -151,6 +155,15 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
             window.requestAnimationFrame(() => deskPanel.current?.scrollIntoView({ block: "start" }));
           }} />}
         </div>
+        {liveFleet && showShips && <div className={"ship-group " + (world ? "ship-world" : "ship-regional")} role="group" aria-label="Schematic fleet positions">
+          {desk.fleets.map((fleet, i) => (
+            <button key={i} className="ship-token" aria-label={`Fleet ${i+1} · ${fleet.name} · ${fleet.order || fleet.status}`}
+              aria-pressed={desk.fleetIndex === i} title={fleet.name} data-ordered={!!fleet.order}
+              onClick={() => { desk.selectFleet(i); openDesk(true); }}>
+              <span className="ship-profile" aria-hidden="true" /><b>{i+1}</b>
+            </button>
+          ))}
+        </div>}
         {desk && <div className="map-actions">
           <button aria-pressed={!ordersOpen} onClick={() => openDesk(false)}>{desk.phase === "choose" ? "Decisions" : "Outcome"}</button>
           <button aria-pressed={ordersOpen} onClick={() => openDesk(true)}>Fleet orders · {desk.points}</button>
@@ -172,6 +185,11 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
         <p>{canCompare ? `Day ${entry?.day ?? fromDay ?? Math.max(1, day - 1)} decision: ${previous[metric]} → ${values[metric]} (${signed(difference)}).` : "Changes appear after your next decision."}</p>
       </div>
     </div>
+    {liveFleet && selected && <div className="ship-caption">
+      <div aria-live="polite"><small>Schematic positions · Fleet {desk.fleetIndex+1}</small>
+        <strong>{selected.name} · {selected.order || selected.status}</strong></div>
+      <button onClick={() => setShowShips(!showShips)}>{showShips ? "Hide ships" : "Show ships"}</button>
+    </div>}
     {desk && (position !== latest || playing || showBefore
       ? <button className="return-desk" onClick={() => openDesk(ordersOpen)}>Return to current decisions</button>
       : <div ref={deskPanel} className="command-desk">{ordersOpen ? desk.orders : desk.decisions}</div>)}
