@@ -18,7 +18,7 @@ const layers = {
   war: [
     ["taiwanFuel", "Taiwan fuel"], ["orbitalService", "Civilian satellite service"],
     ["nuclearRisk", "Nuclear risk"], ["humanitarianDamage", "Humanitarian damage"],
-    ["publicTrust", "Public trust"], ["mediaPanic", "Media panic"], ["globalStability", "Global stability"],
+    ["publicTrust", "Public trust"], ["fleetReadiness", "Fleet readiness"], ["escalationLevel", "Escalation"], ["shippingInsuranceCost", "Shipping insurance"], ["mediaPanic", "Media panic"], ["globalStability", "Global stability"],
     ["oilShock", "Oil shock"], ["financialContagion", "Financial contagion"], ["refugeePressure", "Displacement pressure"],
   ],
 };
@@ -35,15 +35,18 @@ const landmarks: [string, number, number][] = [
   ["North America", -102, 47], ["South America", -61, -14],
 ];
 type Snapshot = { day: number; values: StatMap; decision: string; outcome: string };
-const riskMetrics = new Set(["stress", "nuclearRisk", "humanitarianDamage", "mediaPanic", "oilShock", "financialContagion", "refugeePressure"]);
+const riskMetrics = new Set(["shippingInsuranceCost", "escalationLevel", "stress", "nuclearRisk", "humanitarianDamage", "mediaPanic", "oilShock", "financialContagion", "refugeePressure"]);
 const signed = (n: number) => (n > 0 ? "+" : "") + n;
 type Props = {
   history?: Snapshot[];
+  desk?: { decisions: React.ReactNode; orders: React.ReactNode; points: number; phase: string };
   mode: "war" | "life" | "world"; center?: [number, number]; values: StatMap; previous?: StatMap; fromDay?: number;
   cityId?: string; cityName?: string; day: number;
 };
 
-export function CampaignMap({ mode, center, values: current, previous: baseline, fromDay, cityId, cityName, day, history = [] }: Props) {
+export function CampaignMap({ mode, center, values: current, previous: baseline, fromDay, cityId, cityName, day, history = [], desk }: Props) {
+  const deskPanel = useRef<HTMLDivElement>(null);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [extent, setExtent] = useState("Regional");
   const [before, setBefore] = useState(false);
   const [index, setIndex] = useState(0);
@@ -81,6 +84,23 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
     return () => window.clearTimeout(timer);
   }, [playing, position, latest]);
   const options = layers[mode];
+  function openDesk(orders: boolean) {
+    setPlaying(false);
+    setCursor(null);
+    setBefore(false);
+    setOrdersOpen(orders);
+    if (orders) setIndex(options.findIndex(([key]) => key === "fleetReadiness"));
+    else if (ordersOpen) setIndex(0);
+    window.requestAnimationFrame(() => {
+      if (window.innerWidth < 641) deskPanel.current?.scrollIntoView({ block: "nearest" });
+    });
+  }
+  useEffect(() => {
+    if (desk && !ordersOpen && !playing && cursor === null && position >= 0) {
+      const changed = options.findIndex(([key]) => key !== "taiwanFuel" && previous?.[key] != null && previous[key] !== values[key]);
+      if (changed >= 0) setIndex(changed);
+    }
+  }, [latest]);
   const [metric, label] = options[index];
   const isLife = mode === "life";
   const [lon, lat] = center || centers[cityId] || [120.6, 24];
@@ -92,13 +112,13 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
   const north = world ? 90 : lat + span / 4;
   const x = (lng: number) => (lng - west) / span * 100;
   const y = (latitude: number) => (north - latitude) / (span / 2) * 100;
-  const canCompare = previous?.[metric] != null;
+  const canCompare = previous?.[metric] != null && values[metric] != null;
   const showBefore = before && canCompare;
   const reading = showBefore ? previous[metric] : values[metric];
   const difference = canCompare ? values[metric] - previous[metric] : 0;
   const highRisk = riskMetrics.has(metric);
   const changes = options.map(([key, title], i) => ({
-    key, title, i, delta: previous?.[key] == null ? 0 : values[key] - previous[key],
+    key, title, i, delta: previous?.[key] == null || values[key] == null ? 0 : values[key] - previous[key],
   })).filter(item => item.delta).sort((a,b) => Math.abs(b.delta) - Math.abs(a.delta));
   const visiblePlaces: [string, number, number][] = [];
   for (const [name, lng, latitude] of world ? landmarks : [...regionalPlaces, ...landmarks]) {
@@ -117,16 +137,24 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
         <button key={name} aria-pressed={extent === name} onClick={() => setExtent(name)}>{name}</button>)}</div>
     </header>
     <div className="map-layout">
-      <div className="map-chart" role="img" aria-label={`${place}, ${label} ${reading} of 100`}>
+      <div className="map-chart" role={desk ? "group" : "img"} aria-label={`${place}, ${label} ${reading} of 100`}>
         <div className="map-land" style={{width: `${360 / span * 100}%`, left: `${x(-180)}%`, top: `${y(90)}%`}} />
         {visiblePlaces.map(([name, px, py]) =>
           <span className="map-place" key={name} style={{left: px+"%", top: py+"%"}}>{name}</span>
         )}
         <div className="map-pin" style={{left: x(markerLon)+"%", top: y(markerLat)+"%", color}}>
           {difference !== 0 && !showBefore && <em key={position + metric + difference} className="map-wave" />}
-          <i style={{transform: `scale(${0.8 + reading / 90})`}} /><b>{reading}</b>
+          <i style={{transform: `scale(${0.8 + (reading ?? 0) / 90})`}} /><b>{reading ?? "—"}</b>
           <span>{place}</span>
+          {desk && <button className="map-open" aria-label="Open current decision" onClick={() => {
+            openDesk(false);
+            window.requestAnimationFrame(() => deskPanel.current?.scrollIntoView({ block: "start" }));
+          }} />}
         </div>
+        {desk && <div className="map-actions">
+          <button aria-pressed={!ordersOpen} onClick={() => openDesk(false)}>{desk.phase === "choose" ? "Decisions" : "Outcome"}</button>
+          <button aria-pressed={ordersOpen} onClick={() => openDesk(true)}>Fleet orders · {desk.points}</button>
+        </div>}
         <small>Natural Earth</small>
         <div className="map-compass" aria-hidden="true">N</div>
       </div>
@@ -135,8 +163,8 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
           {options.map(([id, title], i) => <option key={id} value={i}>{title}</option>)}
         </select></label>
         <p>{isLife ? "Household conditions" : metric === "taiwanFuel" ? "Island fuel reserve" : "Campaign-wide conditions"}</p>
-        <div className="map-reading" aria-live="polite"><strong>{reading}</strong> / 100</div>
-        <div className="map-gauge"><i style={{width: reading+"%", background: color}} /></div>
+        <div className="map-reading" aria-live="polite"><strong>{reading ?? "—"}</strong> / 100</div>
+        <div className="map-gauge"><i style={{width: (reading ?? 0)+"%", background: color}} /></div>
         <div className="map-switch">
           <button disabled={!canCompare} aria-pressed={!!showBefore} onClick={() => { setPlaying(false); setBefore(true); }}>Before</button>
           <button aria-pressed={!showBefore} onClick={() => setBefore(false)}>{position === latest ? "Current" : "After"}</button>
@@ -144,6 +172,9 @@ export function CampaignMap({ mode, center, values: current, previous: baseline,
         <p>{canCompare ? `Day ${entry?.day ?? fromDay ?? Math.max(1, day - 1)} decision: ${previous[metric]} → ${values[metric]} (${signed(difference)}).` : "Changes appear after your next decision."}</p>
       </div>
     </div>
+    {desk && (position !== latest || playing || showBefore
+      ? <button className="return-desk" onClick={() => openDesk(ordersOpen)}>Return to current decisions</button>
+      : <div ref={deskPanel} className="command-desk">{ordersOpen ? desk.orders : desk.decisions}</div>)}
     {entry && <div className="map-story">
       <div className="map-controls">
         <button disabled={latest === 0} onClick={() => {

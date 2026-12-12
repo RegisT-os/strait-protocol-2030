@@ -21,6 +21,7 @@ import { orbitalBriefings, publicBroadcast } from "./game/orbital";
 
 import { CampaignMap } from "./game/CampaignMap";
 import { ferryAgreement, ferryReviews, appointments } from "./game/civicCommitments";
+import { negotiationDraw } from "./game/negotiations";
 import { extendedAct } from "./game/longCampaign";
 import { localResponses } from "./game/lifeResponses";
 import { civicBriefings, neighborhoodEvents } from "./game/civilianScenarios";
@@ -753,6 +754,7 @@ function getEnding(fid, st, context: AnyRecord = {}) {
 function buildQ(fid, length = WAR_CAMPAIGN_DAYS) {
   const scenarioBase = SCENARIOS[fid] || (fid === "us_rep" ? SCENARIOS.us_dem : []);
   const expansionBase = FABLE_SCENARIO_EXPANSIONS[fid] || (fid === "us_rep" ? FABLE_SCENARIO_EXPANSIONS.us_dem : []);
+  const negotiations = negotiationDraw();
   const civicDraw = [1, 3, 5].map(act => sfl(civicBriefings.filter(card => card.a === act))[0]);
   const pool = [...scenarioBase, ...expansionBase, ...civicDraw];
   const byA = {};
@@ -774,6 +776,15 @@ function buildQ(fid, length = WAR_CAMPAIGN_DAYS) {
         cards.splice(replace >= 0 ? replace : cards.findIndex(card => card !== briefing), 1);
       }
       cards.splice(1, 0, act === 1 ? ferryAgreement : { ...ferryReviews.deferred, ferryReview: true });
+    }
+    const session = negotiations.find(item => item.a === act);
+    if (session) {
+      if (length === 120) {
+        const review = cards.findIndex(card => card.review);
+        const fallback = cards.findIndex(card => card !== briefing && !card.ferryReview && !civicDraw.includes(card));
+        cards.splice(review >= 0 ? review : fallback, 1);
+      }
+      cards.splice(act === 2 ? 2 : 0, 0, session);
     }
     q.push(...cards);
   }
@@ -1496,7 +1507,7 @@ function FleetOpsCard({ fl, onAction, commandPoints = FLEET_COMMAND_POINTS_PER_D
   );
 }
 
-function FactionScreen({ onPick }: AnyRecord) {
+function FactionScreen({ onPick, onBack }: AnyRecord) {
   const [length, setLength] = useState(WAR_CAMPAIGN_DAYS);
   return (
     <div style={S.shell}>
@@ -1506,23 +1517,18 @@ function FactionScreen({ onPick }: AnyRecord) {
           {[60, 120].map(days => <button key={days} aria-pressed={length === days} onClick={() => setLength(days)}>{days} days</button>)}
         </div>
       </header>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "10px" }}>
+      <button className="back-hub" onClick={onBack}>← Back to campaigns</button>
+      <div className="country-grid">
         {Object.values(FACTIONS).map(f => (
-          <button className="faction-card" key={f.id} onClick={() => onPick(f.id, length)}
-            style={{ ...S.card, padding: "13px", border: `1px solid ${f.bd}`, cursor: "pointer", transition: "all 0.15s" }}
-            onMouseEnter={e => { e.currentTarget.style.background = f.bg; e.currentTarget.style.transform = "translateY(-1px)"; }}
-            onMouseLeave={e => { e.currentTarget.style.background = "var(--color-background-primary)"; }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "flex-start", marginBottom: "2px" }}>
-              <div style={{ fontSize: "12px", fontWeight: 700, color: f.color }}>{f.flag} {f.name}</div>
-              <span style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "999px", background: f.bg, color: f.color, border: `0.5px solid ${f.bd}`, whiteSpace: "nowrap" }}>PLAY</span>
-            </div>
-            <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", marginBottom: "5px" }}>{f.sub}</div>
-            <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginBottom: "6px", lineHeight: 1.4 }}>{f.tagline}</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "3px", marginBottom: "5px" }}>
-              {f.traits.map(t => <span key={t} style={{ fontSize: "10px", padding: "1px 6px", borderRadius: "8px", border: `0.5px solid ${f.bd}`, color: f.color, background: f.bg }}>{t}</span>)}
-            </div>
-            <div style={{ fontSize: "10px", color: "var(--color-text-tertiary)", lineHeight: 1.5 }}>{f.pressure}</div>
+          <button className="country" key={f.id} onClick={() => onPick(f.id, length)}>
+            <span className="country-name">{f.flag} {f.name}</span>
+            <strong>{f.sub}</strong>
+            <span>{f.tagline}</span>
+            <span className="country-bars">{["economy", "credibility", "domestic"].map(key =>
+              <span key={key}>{key} <b>{f.startStats[key]}</b><meter min={0} max={100} value={f.startStats[key]} /></span>
+            )}</span>
+            <span className="country-pressure">{f.pressure}</span>
+            <span className="country-start">Begin {length} days →</span>
           </button>
         ))}
       </div>
@@ -1544,7 +1550,7 @@ function MainMenu({ onWorld, onWar, onLife, canLoad, onLoad, onClear, saveMessag
       </header>
       <div className="mode-grid">
         <button className="mode-card world-entry" onClick={onWorld}><span className="kicker">Conflict & recovery</span><strong>World Campaigns</strong><span>Ukraine, Gaza and Sudan. Lead relief negotiations and decide how rebuilding begins.</span><i aria-hidden="true">↗</i></button>
-        <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Manage civilian satellites, nuclear alerts and diplomacy across six acts.</span><i aria-hidden="true">↗</i></button>
+        <button className="mode-card" onClick={onWar}><span className="kicker">Strategic campaign</span><strong>War Room Mode</strong><span>Choose a government or institution. Issue orders from the map and return to negotiations as earlier decisions play out.</span><i aria-hidden="true">↗</i></button>
         <button className="mode-card life" onClick={onLife}><span className="kicker">Civilian campaign</span><strong>Life During Chaos Mode</strong><span>Build a life in the city. What you organize on your block can change the wider crisis.</span><i aria-hidden="true">↗</i></button>
       </div>
       <div style={{ ...S.panel, padding: "10px", marginTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -1837,6 +1843,7 @@ export default function App() {
   const [act, setAct] = useState(1);
   const [turn, setTurn] = useState(0);
   const [phase, setPhase] = useState("choose");
+  const [fleetIndex, setFleetIndex] = useState(0);
   const [chosen, setChosen] = useState<any>(null);
   const [sudden, setSudden] = useState<any>(null);
   const [usedSudden, setUsedSudden] = useState<Set<string>>(new Set());
@@ -1881,6 +1888,7 @@ export default function App() {
     const q = buildQ(f, length);
     const initialStats = factionInitialStats(f, { ...FACTIONS[f].startStats });
     const initialFleets = normalizeFleets(f, FACTIONS[f].fleets);
+    setFleetIndex(0);
     setFid(f); setStats(initialStats); setQueue(q); setQi(0);
     setDay(1); setAct(1); setTurn(0); setPhase("choose"); setChosen(null); setSudden(null);
     setUsedSudden(new Set()); setStrikes(0); setEnding(null);
@@ -1940,6 +1948,7 @@ export default function App() {
     try {
       const p = JSON.parse(raw);
       if (Number.isFinite(Number(p.opsRngState))) setRngState(Number(p.opsRngState));
+      setFleetIndex(0);
       setFid(p.fid || null); setStats(p.stats || {}); setQueue(p.queue || []); setQi(p.qi || 0); setDay(p.day || 1); setAct(p.act || 1); setTurn(p.turn || 0); setPhase(p.phase || "choose"); setChosen(p.chosen || null); setSudden(p.sudden || null);
       setUsedSudden(restoreSet(p.usedSudden)); setStrikes(p.strikes || 0); setEnding(p.ending || null);
       setOil(p.oil || 145); setRecession(p.recession || 22); setNukeAlert(p.nukeAlert || 1); setTaiwanFuel(p.taiwanFuel || 61); setCrisis({ ...DEFAULT_CRISIS, ...p.crisis });
@@ -2056,14 +2065,20 @@ export default function App() {
   }, [lifeOps, lifeDay, lifeProfile, lifeStats, lifeMarkets, lifeEvent]);
 
   const pickChoice = useCallback((c, sc) => {
+    if (c.hearing) setQueue(cards => cards.map(card => card.hearingId === c.hearingId ? c.hearing : card));
     if (c.pledge) setQueue(cards => cards.map(card => card.ferryReview ? ferryReviews[c.pledge] : card));
     const crisisDelta = mergeEffects(crisisImpact(c), c.crisis || {});
     let nextCrisis = applyCrisis(crisis, crisisDelta);
     const pressureDelta = factionPressureImpact(fid, c, nextCrisis);
     let ns = apE(apE(stats, c.e), pressureDelta);
     const nt = turn + 1;
-    const nd = Math.min(day + (warLength === 120 ? 4 : rnd(2, 4)), warLength);
-    const na = warLength === 120 ? Math.min(6, 1 + Math.floor(nt / 5)) : Math.min(Math.ceil(nt / 7), 6);
+    // Reserve one day for every remaining card, including the final hearing.
+    const remaining = queue.length - nt;
+    const latestDay = Math.max(day + 1, warLength - remaining);
+    const interval = (warLength - day) / (remaining + 1);
+    const step = warLength === 120 ? 4 : Math.max(1, Math.round(interval) + rnd(-1, 1));
+    const nd = remaining === 0 ? warLength : Math.min(warLength, latestDay, day + step);
+    const na = queue[nt]?.a ?? sc.a;
     const elapsedDays = nd - day;
     const tickedOps = tickOps(warOpsContext(warOps, { day, act, fid, stats: ns, crisis: nextCrisis, fleets: fleetAssets, chainHistory }), elapsedDays, opsRng);
     ns = tickedOps.stats;
@@ -2085,7 +2100,7 @@ export default function App() {
     setDecisionCounts(nextCounts);
     setWarLog(l => [...l, entry].slice(-16));
     setTimeline(t => [...t, point].slice(-10));
-    const previousMap = { ...crisis, taiwanFuel };
+    const previousMap = { ...crisis, taiwanFuel, fleetReadiness: fleetSummary(fleetAssets).readiness };
     const entryMap = { day, values: previousMap, decision: c.l, outcome: c.o };
     setStats(ns); setDay(nd); setAct(na); setTurn(nt);
     setChosen(previous => ({ c, sc, crisisDelta, pressureDelta, category, fromDay: day, previousMap,
@@ -2120,7 +2135,7 @@ export default function App() {
       if (se) { setUsedSudden(u => new Set([...u, se.id])); setSudden({ ...se, kindLabel: "Sudden Event" }); }
     }
     setPhase("result");
-  }, [stats, crisis, turn, day, act, F, fid, usedSudden, usedFactionEvents, usedChainEvents, chainHistory, decisionCounts, fleetAssets, recession, nukeAlert, warOps, taiwanFuel]);
+  }, [stats, crisis, turn, day, act, F, fid, usedSudden, usedFactionEvents, usedChainEvents, chainHistory, decisionCounts, fleetAssets, recession, nukeAlert, warOps, taiwanFuel, queue]);
 
   const handleFleetAction = useCallback((idx: number, action: string) => {
     const fl = fleetAssets[idx];
@@ -2142,6 +2157,10 @@ export default function App() {
     const nextStats = apE(stats, effect.stats || {});
     const nextCrisis = applyCrisis(crisis, effect.crisis || {});
     const summary = fleetSummary(nextFleets);
+    const previousMap = { ...crisis, taiwanFuel, fleetReadiness: fleetSummary(fleetAssets).readiness };
+    const record = { day, fleetOrder: true, values: previousMap, decision: fl.name + " · " + action,
+      outcome: `Readiness ${fl.readiness} → ${nextFleet.readiness}. Fuel ${fl.fuel} → ${nextFleet.fuel}. ${cost} command point${cost === 1 ? "" : "s"} spent.` };
+    setChosen(previous => ({ ...previous, previousMap, fromDay: day, atlas: [...(previous?.atlas || []), record] }));
     setFleetCommandPoints(p => Math.max(0, p - cost));
     setFleetOrdersToday(o => ({ ...o, [fleetKey]: action }));
     setFleetAssets(nextFleets);
@@ -2152,7 +2171,7 @@ export default function App() {
     setNukeAlert(Math.max(nukeAlert, Math.min(5, Math.ceil(nextCrisis.nuclearRisk / 22))));
     setWarLog(l => [...l, `D${day} · Fleet: ${action} ordered for ${fl.name}. Mission now "${nextFleet.mission}". Sea control ${summary.seaControl}.`].slice(-16));
     setTimeline(t => [...t, { day, act, title: "Fleet Action", body: `${action}: ${fl.name} · readiness ${nextFleet.readiness}, fuel ${nextFleet.fuel}` }].slice(-10));
-  }, [fleetAssets, fid, stats, crisis, recession, nukeAlert, day, act, fleetCommandPoints, fleetOrdersToday]);
+  }, [fleetAssets, fid, stats, crisis, recession, nukeAlert, day, act, fleetCommandPoints, fleetOrdersToday, taiwanFuel]);
 
   const nextTurn = useCallback(() => {
     let ns = stats;
@@ -2212,13 +2231,13 @@ export default function App() {
   const activeControls = <CampaignControls mode={screen === "lifeGame" || screen === "lifeEnding" ? "Life Campaign" : "War Room Campaign"} canLoad={saveAvailable} message={saveMessage} onSave={saveCampaign} onLoad={loadCampaign} onClear={clearSave} onExport={exportSummary} onRestart={restartActive} />;
 
   const lifeMap = lifeProfile && <CampaignMap history={lifeEvent?.atlas} mode="life" day={lifeDay} cityId={lifeProfile.spawn.id} cityName={lifeProfile.spawn.name} values={lifeStats} previous={lifeEvent?.previousStats} fromDay={lifeEvent?.fromDay} />;
-  const warMap = <CampaignMap history={chosen?.atlas} mode="war" day={day} values={{ ...crisis, taiwanFuel }} previous={chosen?.previousMap} fromDay={chosen?.fromDay} />;
+  const warMap = <CampaignMap history={chosen?.atlas} mode="war" day={day} values={{ ...crisis, taiwanFuel, fleetReadiness: fleetSummary(fleetAssets).readiness }} previous={chosen?.previousMap} fromDay={chosen?.fromDay} />;
   if (screen === "world") return <Suspense fallback={<main className="lobby" role="status">Opening world campaigns…</main>}><WorldCampaigns onBack={() => setScreen("menu")} /></Suspense>;
   if (screen === "menu") return <div style={S.root}><MainMenu onWorld={() => setScreen("world")} onWar={() => setScreen("faction")} onLife={() => setScreen("lifeSetup")} canLoad={saveAvailable} saveMessage={saveMessage} onLoad={loadCampaign} onClear={clearSave} /></div>;
   if (screen === "lifeSetup") return <LifeSetupScreen draft={lifeDraft} setDraft={setLifeDraft} onStart={startLife} onBack={() => setScreen("menu")} />;
   if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen map={lifeMap} profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
   if (screen === "lifeEnding" && lifeProfile) return <LifeEndingScreen map={lifeMap} ending={lifeEnding} profile={lifeProfile} stats={lifeStats} controls={activeControls} ops={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onWar={() => setScreen("lifeFaction")} onRestart={() => setScreen("lifeSetup")} onMenu={() => setScreen("menu")} />;
-  if (screen === "faction" || screen === "lifeFaction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onPick={(f, days) => startGame(f, screen === "lifeFaction" ? lifeEnding?.context?.impact : {}, days)} /></div>;
+  if (screen === "faction" || screen === "lifeFaction") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<FactionScreen onBack={() => setScreen(screen === "lifeFaction" ? "lifeEnding" : "menu")} onPick={(f, days) => startGame(f, screen === "lifeFaction" ? lifeEnding?.context?.impact : {}, days)} /></div>;
   if (screen === "ending") return <div style={S.root}><ManualButton onClick={() => setManualOpen(true)} />{manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}<EndingScreen map={warMap} day={day} F={F} ending={ending} stats={stats} controls={activeControls} onRestart={() => setScreen("faction")} /></div>;
   if (!F) return null;
 
@@ -2231,55 +2250,8 @@ export default function App() {
   const resolvingOp = readyOps(displayWarOps)[0];
   const warChoices = warChoicesFor(sc, stats, crisis);
 
-  return (
-    <div style={S.root}>
-      <ManualButton onClick={() => setManualOpen(true)} />
-      {manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}
-      {activeControls}
-      {/* Header */}
-      <header className="run-banner war-banner">
-        <div className="banner-row">
-          <div>
-            <p className="kicker">War Room · Day {day} of {warLength}</p>
-            <h1>{F.name}</h1><p>{F.sub} · {ACTS[act]}</p>
-          </div>
-          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <span className="alert-peak">Peak nuclear alert {nukeAlert}/5</span>
-            {strikes > 0 && <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FCEBEB", color: "#A32D2D", border: "0.5px solid #F09595", fontWeight: 500 }}>⚡{strikes} strike{strikes !== 1 ? "s" : ""}</span>}
-            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: vBg(taiwanFuel), color: vC(taiwanFuel), border: "0.5px solid currentColor", fontWeight: 500 }}>🇹🇼 {taiwanFuel}%</span>
-            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: recession > 50 ? "#FCEBEB" : recession > 30 ? "#FAEEDA" : "#EAF3DE", color: recession > 50 ? "#A32D2D" : recession > 30 ? "#854F0B" : "#3B6D11", border: "0.5px solid currentColor", fontWeight: 500 }}>📉 {recession}%</span>
-            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27", fontWeight: 500 }}>🛢️ ${oil}</span>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: "2px" }}>
-          {[1, 2, 3, 4, 5, 6].map(a => (
-            <div key={a} style={{ flex: 1, height: "4px", borderRadius: "2px", background: a < act ? "#1D9E75" : a === act ? F.color : "var(--color-border-tertiary)", transition: "all 0.3s" }} />
-          ))}
-        </div>
-      </header>
-
-      {warMap}
-      <section className="orbital-watch" aria-label="Orbital watch">
-        <div><p className="kicker">Orbital watch</p>
-          <h2>{canBroadcast ? "Joint broadcast window open" : crisis.orbitalService < 65 ? "Relay capacity limited" : "Civilian relay online"}</h2>
-          <p>{canBroadcast ? "A joint bulletin is available in your crisis choices." : "A joint bulletin needs 65 satellite service and 35 nuclear risk."}</p>
-        </div>
-        <div className="orbit-readings">
-          {[["Satellite service", crisis.orbitalService], ["Nuclear risk", crisis.nuclearRisk]].map(([label, value]) =>
-            <label key={label}><span>{label}</span><strong>{value}<small>/100</small></strong><meter min="0" max="100" value={value} /></label>
-          )}
-        </div>
-      </section>
-      <ActProgress warLength={warLength} act={act} day={day} F={F} />
-      {/* Act bar */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 14px", background: "var(--color-background-secondary)", borderBottom: "0.5px solid var(--color-border-tertiary)", maxWidth: "1120px", margin: "0 auto" }}>
-        <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-text-primary)" }}>Act {act}: {ACTS[act]}</span>
-        <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>Day {day} of {warLength} · Turn {turn + 1}</span>
-      </div>
-
-      {/* Main content */}
-      <div style={{ ...S.shell, paddingTop: "12px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: "10px", alignItems: "start" }}>
-        <div>
+  const selectedFleet = fleetAssets[fleetIndex];
+  const decisions = <div className="desk-decisions">
         {phase === "opResolve" && resolvingOp && (
           <div style={{ ...S.panel, padding: "14px" }}>
             <div style={{ fontSize: "11px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Operation Resolution</div>
@@ -2297,7 +2269,7 @@ export default function App() {
         )}
         {phase === "choose" && (
           <div className="decision" key={qi} style={{ ...S.panel, padding: "14px" }}>
-            <div style={{ fontSize: "11px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>Active Crisis Card</div>
+            <div style={{ fontSize: "11px", color: F.color, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 800, marginBottom: "5px" }}>{sc.followUp ? "Follow-up · " + sc.followUp : F.sub + " · " + ACTS[act]}</div>
             <div className="display-title" style={{ fontSize: "17px", fontWeight: 800, color: "var(--color-text-primary)", marginBottom: "6px", lineHeight: 1.35 }}>{sc.t}</div>
             <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.75, marginBottom: "10px" }}>{sc.b}</div>
             {sc.i && (
@@ -2393,11 +2365,80 @@ export default function App() {
             </button>
           </div>
         )}
+  </div>;
+  const lastOrder = chosen?.atlas?.at(-1);
+  const orders = <div className="order-board">
+    <div className="order-totals">
+      <strong>{fleetCommandPoints}/{FLEET_COMMAND_POINTS_PER_DAY} command points</strong>
+      <span>Readiness {fleetOps.readiness}%</span><span>Supply {fleetOps.supply}</span>
+      <span>Sea control {fleetOps.seaControl}</span><span>Threat {fleetOps.threat}</span>
+    </div>
+    {lastOrder?.fleetOrder && <p className="order-receipt" role="status">
+      <b>{lastOrder.decision}</b> · {lastOrder.outcome}
+    </p>}
+    <div className="order-grid">
+      <div className="order-list">{fleetAssets.map((fl, i) =>
+        <button key={fl.id || i} aria-pressed={fleetIndex === i} onClick={() => setFleetIndex(i)}>
+          <b>{fl.name}</b><small>{fleetOrdersToday[fl.id || `${fid}-${i}`] || fl.status} · {fl.readiness}% ready</small>
+        </button>)}</div>
+      {selectedFleet && <FleetOpsCard fl={selectedFleet} commandPoints={fleetCommandPoints}
+        orderedToday={!!fleetOrdersToday[selectedFleet.id || `${fid}-${fleetIndex}`]}
+        onAction={action => handleFleetAction(fleetIndex, action)} />}
+    </div>
+  </div>;
+
+  return (
+    <div style={S.root}>
+      <ManualButton onClick={() => setManualOpen(true)} />
+      {manualOpen && <ManualOverlay onClose={() => setManualOpen(false)} />}
+      {activeControls}
+      {/* Header */}
+      <header className="run-banner war-banner">
+        <div className="banner-row">
+          <div>
+            <p className="kicker">War Room · Day {day} of {warLength}</p>
+            <h1>{F.name}</h1><p>{F.sub} · {ACTS[act]}</p>
+          </div>
+          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <span className="alert-peak">Peak nuclear alert {nukeAlert}/5</span>
+            {strikes > 0 && <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FCEBEB", color: "#A32D2D", border: "0.5px solid #F09595", fontWeight: 500 }}>⚡{strikes} strike{strikes !== 1 ? "s" : ""}</span>}
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: vBg(taiwanFuel), color: vC(taiwanFuel), border: "0.5px solid currentColor", fontWeight: 500 }}>🇹🇼 {taiwanFuel}%</span>
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: recession > 50 ? "#FCEBEB" : recession > 30 ? "#FAEEDA" : "#EAF3DE", color: recession > 50 ? "#A32D2D" : recession > 30 ? "#854F0B" : "#3B6D11", border: "0.5px solid currentColor", fontWeight: 500 }}>📉 {recession}%</span>
+            <span style={{ fontSize: "11px", padding: "2px 7px", borderRadius: "10px", background: "#FAEEDA", color: "#854F0B", border: "0.5px solid #EF9F27", fontWeight: 500 }}>🛢️ ${oil}</span>
+          </div>
         </div>
-        <div style={{ display: "grid", gap: "8px" }}>
+        <div style={{ display: "flex", gap: "2px" }}>
+          {[1, 2, 3, 4, 5, 6].map(a => (
+            <div key={a} style={{ flex: 1, height: "4px", borderRadius: "2px", background: a < act ? "#1D9E75" : a === act ? F.color : "var(--color-border-tertiary)", transition: "all 0.3s" }} />
+          ))}
+        </div>
+      </header>
+
+      <CampaignMap mode="war" day={day} history={chosen?.atlas} previous={chosen?.previousMap} fromDay={chosen?.fromDay}
+        values={{ ...crisis, taiwanFuel, fleetReadiness: fleetOps.readiness }}
+        desk={{ decisions, orders, points: fleetCommandPoints, phase }} />
+      <section className="orbital-watch" aria-label="Orbital watch">
+        <div><p className="kicker">Orbital watch</p>
+          <h2>{canBroadcast ? "Joint broadcast window open" : crisis.orbitalService < 65 ? "Relay capacity limited" : "Civilian relay online"}</h2>
+          <p>{canBroadcast ? "A joint bulletin is available in your crisis choices." : "A joint bulletin needs 65 satellite service and 35 nuclear risk."}</p>
+        </div>
+        <div className="orbit-readings">
+          {[["Satellite service", crisis.orbitalService], ["Nuclear risk", crisis.nuclearRisk]].map(([label, value]) =>
+            <label key={label}><span>{label}</span><strong>{value}<small>/100</small></strong><meter min="0" max="100" value={value} /></label>
+          )}
+        </div>
+      </section>
+      <ActProgress warLength={warLength} act={act} day={day} F={F} />
+      {/* Act bar */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 14px", background: "var(--color-background-secondary)", borderBottom: "0.5px solid var(--color-border-tertiary)", maxWidth: "1120px", margin: "0 auto" }}>
+        <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-text-primary)" }}>Act {act}: {ACTS[act]}</span>
+        <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>Day {day} of {warLength} · Turn {turn + 1}</span>
+      </div>
+
+      <div className="war-support">
+
           <WarOperationsPanel ops={displayWarOps} onStart={handleStartWarOp} onAbandon={handleAbandonWarOp} />
           <WarRoomSidePanel log={warLog} timeline={timeline} />
-        </div>
       </div>
       <details className="drawer"><summary>Strategic dashboard & crisis indicators</summary>      <StrategicDashboard F={F} fid={fid} stats={stats} crisis={crisis} counts={decisionCounts} />
 
@@ -2428,24 +2469,7 @@ export default function App() {
       </div>
 
       </details>
-      <details className="drawer"><summary>Fleet status & orders</summary>      {/* Fleet status */}
-      <div style={{ padding: "9px 14px", borderBottom: "0.5px solid var(--color-border-tertiary)", background: "rgba(255,255,255,0.5)" }}>
-        <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
-        <div style={{ fontSize: "11px", fontWeight: 500, color: "var(--color-text-secondary)", marginBottom: "5px", textTransform: "uppercase", letterSpacing: "0.05em" }}>⚓ Fleet Status · Transit ETA · Supply Days</div>
-        <div style={{ fontSize: "11px", fontWeight: 800, color: fleetCommandPoints > 0 ? "#185FA5" : "#A32D2D", background: fleetCommandPoints > 0 ? "#E6F1FB" : "#FCEBEB", border: `0.5px solid ${fleetCommandPoints > 0 ? "#85B7EB" : "#F09595"}`, borderRadius: "999px", padding: "3px 8px", display: "inline-block", marginBottom: "6px" }}>Fleet Command Points: {fleetCommandPoints}/{FLEET_COMMAND_POINTS_PER_DAY}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: "5px", marginBottom: "6px" }}>
-          <PressureMetric id="seaControl" value={fleetOps.seaControl} meta={{ label: "Sea Control" }} />
-          <PressureMetric id="fleetReadiness" value={fleetOps.readiness} meta={{ label: "Fleet Readiness" }} />
-          <PressureMetric id="fleetSupply" value={fleetOps.supply} meta={{ label: "Supply Depth" }} />
-          <PressureMetric id="fleetThreat" value={fleetOps.threat} meta={{ label: "Fleet Threat", riskHigh: true }} />
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(270px,1fr))", gap: "5px" }}>
-          {fleetAssets.map((fl, i) => <FleetOpsCard key={fl.id || i} fl={fl} commandPoints={fleetCommandPoints} orderedToday={!!fleetOrdersToday[fl.id || `${fid}-${i}`]} onAction={(a) => handleFleetAction(i, a)} />)}
-        </div>
-        </div>
-      </div>
 
-      </details>
     </div>
   );
 }
