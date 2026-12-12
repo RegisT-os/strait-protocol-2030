@@ -89,6 +89,12 @@ export function WorldCampaigns({ onBack }: { onBack: () => void }) {
       {finished && <button onClick={() => { setExtended(false); record([]); }}>Start a new {region.name} campaign</button>}
       {saveError && <p role="status">Browser storage is unavailable. This run will last until you leave the campaign.</p>}
     </article>
+    <CampaignMap key={id} mode="world" center={region.center} cityName={region.city} day={day}
+      history={history.map((choice, i) => {
+        const result = briefs[i].options[choice];
+        return { day: days[i], values: snapshots[i], decision: result.label, outcome: result.outcome };
+      })}
+      values={stats} previous={snapshots[turn-1]} fromDay={days[turn-1]} />
     {finished && <section className="world-log"><h3>Handover accounts</h3>
       <table className="handover-accounts"><thead><tr><th>Measure</th><th>Opening → close</th><th>Largest shift</th></tr></thead>
         <tbody>{Object.entries(names).map(([key, label]) => {
@@ -104,7 +110,6 @@ export function WorldCampaigns({ onBack }: { onBack: () => void }) {
       const result = briefs[i].options[choice];
       return <li key={i}><b>Day {days[i]} · {result.label}</b> {result.outcome}</li>;
     })}</ol></section>}
-    <CampaignMap key={id} mode="world" center={region.center} cityName={region.city} day={day}
-      values={stats} previous={snapshots[turn-1]} fromDay={days[turn-1]} />
+
   </main>;
 }

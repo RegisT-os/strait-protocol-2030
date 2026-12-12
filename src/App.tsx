@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useCallback, useEffect, useRef } from "react";
 import {
   ACTS,
   AnyRecord,
@@ -18,7 +18,7 @@ import {
   vC,
 } from "./game/engine";
 import { orbitalBriefings, publicBroadcast } from "./game/orbital";
-import { WorldCampaigns } from "./game/WorldCampaigns";
+
 import { CampaignMap } from "./game/CampaignMap";
 import { ferryAgreement, ferryReviews, appointments } from "./game/civicCommitments";
 import { extendedAct } from "./game/longCampaign";
@@ -45,6 +45,8 @@ import {
   serializeOpsStateForSave,
 } from "./game/systems";
 import { getRngState, rng as opsRng, setRngState } from "./game/rng";
+
+const WorldCampaigns = lazy(() => import("./game/WorldCampaigns").then(module => ({ default: module.WorldCampaigns })));
 
 const CRISIS_META: AnyRecord = {
   globalStability: { label: "Global Stability", goodHigh: true },
@@ -2083,7 +2085,11 @@ export default function App() {
     setDecisionCounts(nextCounts);
     setWarLog(l => [...l, entry].slice(-16));
     setTimeline(t => [...t, point].slice(-10));
-    setStats(ns); setDay(nd); setAct(na); setTurn(nt); setChosen({ c, sc, crisisDelta, pressureDelta, category, fromDay: day, previousMap: { ...crisis, taiwanFuel } });
+    const previousMap = { ...crisis, taiwanFuel };
+    const entryMap = { day, values: previousMap, decision: c.l, outcome: c.o };
+    setStats(ns); setDay(nd); setAct(na); setTurn(nt);
+    setChosen(previous => ({ c, sc, crisisDelta, pressureDelta, category, fromDay: day, previousMap,
+      atlas: [...(previous?.atlas || []), entryMap] }));
     const hasPendingFollowUp = tickedOps.pendingFollowUps.length > 0;
     const factionEvent = hasPendingFollowUp ? null : factionTriggeredEvent(fid, ns, nextCrisis, usedFactionEvents);
     const chainEvent = hasPendingFollowUp || factionEvent ? null : pickChainEvent({ fid, stats: ns, crisis: nextCrisis, fleets: fleetAssets, act: na, day: nd, counts: nextCounts, lastChoice: c, used: usedChainEvents, history: chainHistory });
@@ -2190,23 +2196,24 @@ export default function App() {
     const nextLog = [...lifeLog, resolved.entry, ...stalled.map(title => `D${tickedOps.day} · Project stalled: ${title}.`)].slice(-12);
     const nextStrategies = { ...lifeStrategyCounts, [choice.strategy || "general"]: (lifeStrategyCounts[choice.strategy || "general"] || 0) + 1 };
     setLifeStrategyCounts(nextStrategies);
+    const atlas = [...(lifeEvent.atlas || []), { day: lifeDay, values: lifeStats, decision: choice.l, outcome: choice.o }];
     if (lifeDay >= lifeProfile.length) {
       const finalOps = finalizeOpsForCampaignEndSave(tickedOps, opsRng);
       setLifeStats(finalOps.stats); setLifeMarkets(finalOps.markets); setLifeLog(nextLog); setLifeOps(finalOps);
-      setLifeEvent({ ...lifeEvent, previousStats: lifeStats, fromDay: lifeDay });
+      setLifeEvent({ ...lifeEvent, atlas, previousStats: lifeStats, fromDay: lifeDay });
       setLifeEnding(getLifeEnding(lifeProfile, finalOps.stats, { strategyCounts: nextStrategies, lifeOps: finalOps, impact: resolved.impact })); setScreen("lifeEnding"); return;
     }
     const nd = lifeDay + 1;
-    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact, choice.appointmentKey), previousStats: lifeStats, fromDay: lifeDay };
+    const nextEvent = { ...buildLifeEvent(nd, lifeProfile, nextStats, lifeEvent, resolved.impact, choice.appointmentKey), atlas, previousStats: lifeStats, fromDay: lifeDay };
     setLifeStats(nextStats); setLifeMarkets(nextMarkets); setLifeLog(nextLog);
     setLifeDay(nd); setLifeEvent(nextEvent); setLifeOps(lifeOpsContext(tickedOps, { day: nd, profile: lifeProfile, stats: nextStats, markets: nextMarkets, event: nextEvent }));
   }, [lifeProfile, lifeEvent, lifeStats, lifeMarkets, lifeDay, lifeLog, lifeStrategyCounts, lifeOps]);
 
   const activeControls = <CampaignControls mode={screen === "lifeGame" || screen === "lifeEnding" ? "Life Campaign" : "War Room Campaign"} canLoad={saveAvailable} message={saveMessage} onSave={saveCampaign} onLoad={loadCampaign} onClear={clearSave} onExport={exportSummary} onRestart={restartActive} />;
 
-  const lifeMap = lifeProfile && <CampaignMap mode="life" day={lifeDay} cityId={lifeProfile.spawn.id} cityName={lifeProfile.spawn.name} values={lifeStats} previous={lifeEvent?.previousStats} fromDay={lifeEvent?.fromDay} />;
-  const warMap = <CampaignMap mode="war" day={day} values={{ ...crisis, taiwanFuel }} previous={chosen?.previousMap} fromDay={chosen?.fromDay} />;
-  if (screen === "world") return <WorldCampaigns onBack={() => setScreen("menu")} />;
+  const lifeMap = lifeProfile && <CampaignMap history={lifeEvent?.atlas} mode="life" day={lifeDay} cityId={lifeProfile.spawn.id} cityName={lifeProfile.spawn.name} values={lifeStats} previous={lifeEvent?.previousStats} fromDay={lifeEvent?.fromDay} />;
+  const warMap = <CampaignMap history={chosen?.atlas} mode="war" day={day} values={{ ...crisis, taiwanFuel }} previous={chosen?.previousMap} fromDay={chosen?.fromDay} />;
+  if (screen === "world") return <Suspense fallback={<main className="lobby" role="status">Opening world campaigns…</main>}><WorldCampaigns onBack={() => setScreen("menu")} /></Suspense>;
   if (screen === "menu") return <div style={S.root}><MainMenu onWorld={() => setScreen("world")} onWar={() => setScreen("faction")} onLife={() => setScreen("lifeSetup")} canLoad={saveAvailable} saveMessage={saveMessage} onLoad={loadCampaign} onClear={clearSave} /></div>;
   if (screen === "lifeSetup") return <LifeSetupScreen draft={lifeDraft} setDraft={setLifeDraft} onStart={startLife} onBack={() => setScreen("menu")} />;
   if (screen === "lifeGame" && lifeProfile && lifeEvent) return <LifeGameScreen map={lifeMap} profile={lifeProfile} day={lifeDay} stats={lifeStats} markets={lifeMarkets} event={lifeEvent} log={lifeLog} controls={activeControls} projects={lifeOpsContext(lifeOps, { day: lifeDay, profile: lifeProfile, stats: lifeStats, markets: lifeMarkets, event: lifeEvent })} onChoice={pickLifeChoice} onBack={() => setScreen("menu")} onStartProject={handleStartLifeProject} onAbandonProject={handleAbandonLifeProject} onResolveProject={handleResolveLifeProject} />;
